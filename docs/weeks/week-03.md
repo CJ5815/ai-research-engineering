@@ -19,11 +19,11 @@ Start with [Week 2’s gradient shapes](week-02.md#backward-pass-from-the-chain-
 | Assessment | 60 | Work the required mix in the [practice bank](../assessments/week-03.md). |
 | Research notes | 30 | Record the round-trip check, the experiment table, and one limitation. |
 
-For six hours, read the Raschka excerpt for 30 minutes and skip the AIMA section. Run the experiment cell as given and interpret it for 30 minutes. For an eighth hour, try the optional production-tokenizer comparison or the add-$k$ perplexity exercise.
+For six hours, read Raschka §§2.2, 2.5, and 2.7 for 30 minutes and skip the AIMA section. Run the experiment cell as given and interpret it for 30 minutes. For an eighth hour, try the optional production-tokenizer comparison or the add-$k$ perplexity exercise.
 
 ## Reading
 
-Follow the [Week 3 assignments in the AI Foundations and Reading Guide](../chapters/ai-foundations-and-reading-guide.md#week-03-reading) for the Raschka and Russell–Norvig excerpts and timing. While you read Raschka’s Chapter 2, note where text becomes token IDs and where token IDs become vectors. In AIMA §22.1, identify the independence assumption that makes an n-gram model countable.
+Follow the [Week 3 assignments in the AI Foundations and Reading Guide](../chapters/ai-foundations-and-reading-guide.md#week-03-reading) for the Raschka and Russell–Norvig excerpts and timing. In Raschka’s Chapter 2, skim §2.1 and read §§2.2–2.5 and §2.7. Note where text becomes token IDs (§2.3) and where token IDs become vectors (§2.7). Sections 2.6 and 2.8 are optional previews of Weeks 4–6. Section numbers follow the author’s [Chapter 2 notebook](https://github.com/rasbt/LLMs-from-scratch/blob/main/ch02/01_main-chapter-code/ch02.ipynb). In AIMA §22.1, identify the independence assumption that makes an n-gram model countable.
 
 Optional primary source: Sennrich, Haddow, and Birch (2016), *Neural Machine Translation of Rare Words with Subword Units*, ACL, introduced BPE for open-vocabulary translation. [arXiv:1508.07909](https://arxiv.org/abs/1508.07909)
 
