@@ -15,3 +15,10 @@
 - **Experiment:** NumPy manual gradients matched centered differences with maximum absolute error approximately `9.27e-12`. The [experiment record](docs/experiments/week-02.md) gives measured training and validation results.
 - **Optional library comparison:** The CPU PyTorch path was skipped because the existing environment lacks PyTorch. The fallback ran successfully.
 - **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (one test).
+
+## 2026-12-12 · Week 1 study handouts and repository housekeeping
+
+- **MkDocs:** Strict local build passed. Both new Week 1 handout PDFs appear in the built `downloads/` folder and are linked from the Week 1 reading section.
+- **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (one test).
+- **Downloads:** `scripts/sync_notebook_downloads.py --check` passed.
+- **Solutions:** Handout solutions remain in `instructions/handouts/` and are not published to the site.

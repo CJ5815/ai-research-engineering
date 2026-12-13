@@ -7,3 +7,10 @@ site/
 .DS_Store
 data/private/
 *.pyc
+
+# LaTeX build artifacts and superseded handout drafts
+*.aux
+*.log
+*.out
+*.synctex.gz
+instructions/handouts/*_v1.*

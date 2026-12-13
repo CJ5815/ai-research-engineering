@@ -29,6 +29,13 @@ Follow the [Week 1 assignments in the AI Foundations and Reading Guide](../chapt
 
 Open [Nielsen’s Chapter 1](http://neuralnetworksanddeeplearning.com/chap1.html) for the required reading.
 
+Two companion study handouts follow the chapter section by section, with exercises:
+
+- [Perceptrons and sigmoid neurons (PDF)](../downloads/week-01_perceptrons_sigmoid_notes.pdf) covers the opening of Chapter 1 through sigmoid neurons.
+- [A digit classifier and gradient descent (PDF)](../downloads/week-01_digits_gradient_descent_summary.pdf) covers the network architecture and learning with gradient descent.
+
+Their worked solutions are kept separately from the site. Attempt each exercise first, then ask for hints or the solution document.
+
 For optional historical context, compare the modern two-feature model with the motivation in Frank Rosenblatt (1958), *The Perceptron: A Probabilistic Model for Information Storage and Organization in the Brain*, *Psychological Review* 65(6), 386–408. [Paper PDF](../downloads/rosenblatt58.pdf) · [DOI](https://doi.org/10.1037/h0042519)
 
 ## An affine score and a decision boundary

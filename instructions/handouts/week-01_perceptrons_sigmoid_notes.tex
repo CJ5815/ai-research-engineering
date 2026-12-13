@@ -1,0 +1,1001 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array}
+\usepackage{xcolor,tikz,pgfplots}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,circuits.logic.US,calc}
+\pgfplotsset{compat=1.17}
+
+\definecolor{inkblue}{HTML}{17475C}
+\definecolor{positive}{HTML}{B84E24}
+\definecolor{notebg}{HTML}{F7F3EE}
+\newcommand{\Real}{\mathbb{R}}
+\newcommand{\sigmoid}{\sigma}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\raggedbottom
+
+% A shaded box for key principles (same as the week 1 perceptron handout).
+\newenvironment{keybox}[1]
+  {\par\smallskip\noindent
+   \begin{lrbox}{0}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+   \textbf{\textcolor{inkblue}{#1}}\par\smallskip}
+  {\end{minipage}\end{lrbox}%
+   \fcolorbox{black!15}{notebg}{\usebox{0}}\par\smallskip}
+
+\tikzset{
+  >={Stealth[length=5pt]},
+  neuron/.style={circle,draw=inkblue,thick,fill=white,minimum size=16pt,inner sep=0pt},
+  smallneuron/.style={circle,draw=inkblue,thick,fill=white,minimum size=10pt,inner sep=0pt},
+  inneuron/.style={neuron,fill=positive!20,draw=positive},
+  wlabel/.style={font=\scriptsize,fill=white,inner sep=1pt},
+}
+\newcommand{\hand}[1]{{\fontfamily{pzc}\selectfont #1}}
+
+\begin{document}
+
+{\small\bfseries\textcolor{inkblue}{AI RESEARCH \& ENGINEERING \hfill WEEK 1 \(\cdot\) STUDY NOTES}}
+\par\vspace{0.45em}
+{\LARGE\bfseries Perceptrons and sigmoid neurons}
+\par\vspace{0.3em}
+
+Study notes on the opening of Chapter~1 of Michael Nielsen's
+\href{http://neuralnetworksanddeeplearning.com/chap1.html}{\emph{Neural
+Networks and Deep Learning}}: the introduction, ``Perceptrons'' and
+``Sigmoid neurons''. Every figure is redrawn and every formula is included,
+with the book's equation numbers in brackets, such as (1). Material that is
+\emph{not} in the book, such as extra worked examples, intuition and
+exercise solutions, is marked \textcolor{positive}{\textbf{Extra}}. These
+sections come \emph{before} the two summaries already in this folder
+(network architecture, then digits and gradient descent).
+
+\subsection*{How to use these notes}
+\begin{enumerate}
+\item Read the shaded boxes first. Each holds the one idea its section
+  depends on.
+\item Work each example with pencil and paper before reading the steps.
+\item Try the exercises and practice problems in Section~7 before reading
+  the separate solutions document.
+\end{enumerate}
+
+\subsection*{Notation used throughout}
+\begin{center}
+\begin{tabularx}{\linewidth}{llX}
+\toprule
+Symbol & Type & Meaning\\
+\midrule
+\(x_1,x_2,\dots\) & numbers & inputs to a neuron (0 or 1 for a perceptron; any value in \([0,1]\) for a sigmoid neuron)\\
+\(w_1,w_2,\dots\) & real numbers & weights: how much each input matters\\
+\(\text{threshold}\) & real number & the level the weighted sum must exceed for output 1\\
+\(b=-\text{threshold}\) & real number & bias: how easy it is to make the neuron output 1\\
+\(w\cdot x=\sum_j w_jx_j\) & real number & weighted sum, written as a dot product\\
+\(z=w\cdot x+b\) & real number & the neuron's total input (``score'')\\
+\(\sigmoid(z)\) & number in \((0,1)\) & sigmoid function, \(1/(1+e^{-z})\)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\clearpage
+%=====================================================================
+\section{Why recognising handwriting is hard}
+
+\begin{center}
+\begin{tikzpicture}
+  \node[draw=black!15,fill=notebg,inner sep=8pt,font=\Huge]
+    {\hand{5\,\,0\,\,4\,\,1\,\,9\,\,2}};
+\end{tikzpicture}\\[2pt]
+{\footnotesize The book opens with a handwritten ``504192''. (Shown here in a
+script typeface as a stand-in for real handwriting.)}
+\end{center}
+
+Most people read those digits as 504192 without effort. That ease is
+deceptive. In each hemisphere of the brain, the \emph{primary visual
+cortex} (V1) has about 140 million neurons with tens of billions of
+connections between them. Vision also uses a series of further areas, V2,
+V3, V4 and V5, which do progressively more complex image processing. We
+carry a supercomputer tuned by evolution over hundreds of millions of years,
+and nearly all of its work is unconscious, so we do not notice how hard the
+problem is.
+
+The difficulty shows up as soon as you try to write a program to do it.
+Simple intuitions such as ``a 9 has a loop at the top and a vertical stroke
+in the bottom right'' are hard to express as precise rules. Every rule
+needs exceptions, caveats and special cases, and the approach soon looks
+hopeless.
+
+\begin{keybox}{Principle 1. Learn the rules from examples instead of writing them by hand.}
+A neural network takes a large number of handwritten digits, called
+\emph{training examples}, and automatically infers rules for recognising
+digits from them. More training examples teach the network more about
+handwriting, so accuracy improves.
+\end{keybox}
+
+\begin{center}
+\begin{tikzpicture}
+  \pgfmathsetseed{7}
+  \foreach \r in {0,...,9} \foreach \c in {0,...,9} {
+    \pgfmathsetmacro{\rot}{rand*14}
+    \pgfmathsetmacro{\sc}{1+rand*0.15}
+    \pgfmathtruncatemacro{\d}{mod(\c+3*\r,10)}
+    \node[rotate=\rot,scale=\sc,font=\large] at (0.55*\c,-0.55*\r) {\hand{\d}};
+  }
+\end{tikzpicture}\\[2pt]
+{\footnotesize 100 training examples. The book shows 100 real MNIST
+digits; these script digits, randomly tilted and resized, imitate their
+variety.}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textcolor{positive}{\textbf{Extra}} & Hand-written rules & Learning from examples\\
+\midrule
+Who finds the rules? & The programmer & The algorithm, from data\\
+Handling odd cases & Add another rule for each exception & Add more examples\\
+Getting better & Rewrite the code & Train on more data\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{What Chapter 1 builds, and why digits}
+\begin{itemize}
+\item A program of just 74 lines, using no special neural network
+  libraries, that recognises digits with over 96\% accuracy without human
+  intervention. Later chapters push this to over 99\%. The best commercial
+  networks are good enough that banks use them to process cheques and post
+  offices use them to read addresses.
+\item Handwriting is a good \emph{prototype} problem: challenging, but not
+  so hard that it needs an extremely complicated solution or huge computing
+  power. Later the same ideas apply to computer vision, speech and natural
+  language processing.
+\item Along the way the chapter introduces two kinds of artificial neuron,
+  the \emph{perceptron} and the \emph{sigmoid neuron}, and the standard
+  learning algorithm, \emph{stochastic gradient descent}. The emphasis is on
+  \emph{why} things are done as they are.
+\end{itemize}
+
+%=====================================================================
+\section{Perceptrons}
+
+Perceptrons were developed in the 1950s and 1960s by Frank Rosenblatt,
+inspired by earlier work by Warren McCulloch and Walter Pitts. Modern work
+mostly uses \emph{sigmoid neurons} instead, but sigmoid neurons only make
+sense once you understand perceptrons.
+
+A perceptron takes several \textbf{binary} inputs \(x_1,x_2,\dots\) and
+produces a single binary output.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[neuron,minimum size=26pt] (p) at (0,0) {};
+  \foreach \i/\y in {1/0.9,2/0,3/-0.9} {
+    \node (x\i) at (-2.6,\y) {\(x_\i\)};
+    \draw[->] (x\i) -- (p) node[pos=0.45,wlabel,above=1pt] {\(w_\i\)};
+  }
+  \draw[->] (p) -- (2.2,0) node[right] {output};
+\end{tikzpicture}
+\end{center}
+
+Rosenblatt's rule uses \textbf{weights} \(w_1,w_2,\dots\), real numbers
+expressing how important each input is to the output. The output is 0 or 1
+depending on whether the weighted sum \(\sum_j w_jx_j\) is below or above a
+\textbf{threshold value}, which is also a real-number parameter of the
+neuron:
+\[
+\text{output}=
+\begin{cases}
+0 & \text{if } \sum_j w_jx_j\le \text{threshold}\\[2pt]
+1 & \text{if } \sum_j w_jx_j> \text{threshold}
+\end{cases} \tag{1}
+\]
+That is the whole model. Note the boundary case: a weighted sum exactly
+\emph{equal} to the threshold gives 0. (This matches the strict threshold
+in the week~1 perceptron handout.)
+
+\begin{keybox}{Principle 2. A perceptron is a device that makes decisions by weighing up evidence.}
+Each input is a piece of evidence (yes = 1, no = 0). Its weight says how
+much that evidence counts. The threshold says how much total evidence is
+needed before the answer is ``yes''.
+\end{keybox}
+
+\subsection*{The cheese festival}
+
+You are deciding whether to go to a cheese festival this weekend, based on
+three factors:
+\begin{enumerate}
+\item Is the weather good? (\(x_1=1\) if good, \(0\) if bad)
+\item Does your boyfriend or girlfriend want to come with you? (\(x_2\))
+\item Is the festival near public transit? You don't own a car. (\(x_3\))
+\end{enumerate}
+You adore cheese and will go even if your partner isn't interested and the
+festival is hard to reach, but you loathe bad weather and will never go if
+it's bad. Model this with \(w_1=6\), \(w_2=2\), \(w_3=2\) and a threshold
+of 5. The big weight on weather says it matters far more than the other two.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[neuron,minimum size=26pt,align=center,font=\scriptsize] (p) at (0,0) {\(>5\)?};
+  \node[align=right,font=\small] (a) at (-4,1.0) {weather \(x_1\)};
+  \node[align=right,font=\small] (b) at (-4,0) {partner \(x_2\)};
+  \node[align=right,font=\small] (c) at (-4,-1.0) {transit \(x_3\)};
+  \draw[->,very thick] (a) -- (p) node[pos=0.5,wlabel,above=1pt] {6};
+  \draw[->] (b) -- (p) node[pos=0.5,wlabel,above=1pt] {2};
+  \draw[->] (c) -- (p) node[pos=0.5,wlabel,above=1pt] {2};
+  \draw[->] (p) -- (2.4,0) node[right,font=\small] {go? (1 = yes)};
+\end{tikzpicture}
+\end{center}
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 1. Every possible weekend}
+
+For each row compute \(\sum_j w_jx_j=6x_1+2x_2+2x_3\) and compare it with
+the threshold. The book also tries a threshold of 3; both are shown.
+
+\begin{center}
+\begin{tabular}{ccccccc}
+\toprule
+weather \(x_1\) & partner \(x_2\) & transit \(x_3\) & \(6x_1+2x_2+2x_3\) & go? (threshold 5) & go? (threshold 3)\\
+\midrule
+0&0&0&0&0&0\\
+0&0&1&2&0&0\\
+0&1&0&2&0&0\\
+0&1&1&4&0&\textbf{1}\\
+1&0&0&6&1&1\\
+1&0&1&8&1&1\\
+1&1&0&8&1&1\\
+1&1&1&10&1&1\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Threshold 5:} the output is 1 exactly when the weather is
+  good. Partner and transit together give only \(2+2=4\le5\), so they can
+  never outweigh bad weather.
+\item \textbf{Threshold 3:} you go when the weather is good \emph{or} when
+  both the partner is coming and transit is nearby (\(4>3\)). Lowering the
+  threshold makes you more willing to go.
+\end{itemize}
+Changing weights and the threshold gives different decision-making models.
+The perceptron is obviously not a complete model of human decisions, but it
+shows how different kinds of evidence can be weighed.
+
+\subsection*{\textcolor{positive}{Extra.} Try it yourself}
+Choose weights and a threshold so that you go only if \emph{at least two} of
+the three conditions hold. (One answer: \(w=(1,1,1)\), threshold \(1.5\).
+Check all eight rows.)
+
+%=====================================================================
+\section{Layers of perceptrons}
+
+A network of perceptrons can make subtle decisions.
+
+\begin{center}
+\begin{tikzpicture}
+  \foreach \i in {1,...,5} \node (in\i) at (0,{0.6*(3-\i)}) {};
+  \foreach \i in {1,...,3} \node[neuron] (a\i) at (2,{0.9*(2-\i)}) {};
+  \foreach \i in {1,...,4} \node[neuron] (b\i) at (4,{0.75*(2.5-\i)}) {};
+  \node[neuron] (c) at (6,0) {};
+  \foreach \i in {1,...,5} \foreach \j in {1,...,3} \draw[->,black!55] (in\i.center) -- (a\j);
+  \foreach \i in {1,...,3} \foreach \j in {1,...,4} \draw[->,black!55] (a\i) -- (b\j);
+  \foreach \j in {1,...,4} \draw[->,black!55] (b\j) -- (c);
+  \draw[->] (c) -- (7.2,0) node[right,font=\small] {output};
+  \node[font=\small] at (0,-1.9) {inputs};
+  \node[font=\small] at (2,-2.4) {first layer};
+  \node[font=\small] at (4,-2.4) {second layer};
+  \node[font=\small] at (6,-2.4) {third layer};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item The \textbf{first layer} makes three very simple decisions by weighing
+  the input evidence.
+\item Each perceptron in the \textbf{second layer} weighs up the
+  \emph{results} of the first layer's decisions, so it decides at a more
+  complex and abstract level.
+\item The \textbf{third layer} can make still more complex decisions. A
+  many-layer network can make sophisticated decisions.
+\end{itemize}
+
+\textbf{One output, many arrows.} A perceptron still has only one output.
+Several arrows leaving it just show that its single output is used as input
+to several other perceptrons. That is easier to draw than one line that
+splits.
+
+\textcolor{positive}{\textbf{Extra.}} A cheese-festival example of layering:
+first-layer perceptrons might decide ``is it a good day to be outdoors?'',
+``is getting there easy?'' and ``will I have company?''. A second-layer
+perceptron then weighs those \emph{conclusions} rather than raw facts.
+
+%=====================================================================
+\section{Simplifying the notation: dot product and bias}
+
+Writing \(\sum_j w_jx_j>\text{threshold}\) is cumbersome. Two changes
+simplify it.
+\begin{enumerate}
+\item Write the sum as a \textbf{dot product}, \(w\cdot x\equiv\sum_j
+  w_jx_j\), where \(w\) and \(x\) are the vectors of weights and inputs.
+\item Move the threshold to the other side and replace it by the
+  perceptron's \textbf{bias}, \(b\equiv-\text{threshold}\).
+\end{enumerate}
+The rule becomes
+\[
+\text{output}=
+\begin{cases}
+0 & \text{if } w\cdot x+b\le 0\\[2pt]
+1 & \text{if } w\cdot x+b> 0
+\end{cases} \tag{2}
+\]
+
+\begin{keybox}{Principle 3. The bias measures how easy it is to make the perceptron output 1.}
+In biological terms, it is how easy the perceptron is to make
+\emph{fire}. With a big positive bias it outputs 1 almost regardless of
+the inputs; with a very negative bias, it is hard to get a 1. From here on
+the book always uses the bias, never the threshold.
+\end{keybox}
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 2. The festival in bias form}
+Threshold 5 becomes \(b=-5\). Take a weekend with bad weather, partner
+coming, transit nearby: \(x=(0,1,1)\).
+\begin{enumerate}
+\item \(w\cdot x=6(0)+2(1)+2(1)=4\).
+\item \(w\cdot x+b=4-5=-1\le0\), so output \(0\): stay home. Same answer
+  as row 4 of the table, as it must be.
+\item With threshold 3, \(b=-3\), and \(4-3=1>0\), so output \(1\).
+\end{enumerate}
+
+%=====================================================================
+\section{Perceptrons as logic gates}
+
+Perceptrons can also compute the elementary logical functions that
+underlie computation: AND, OR and NAND. Take a perceptron with two inputs,
+each with weight \(-2\), and bias \(3\):
+
+\begin{center}
+\begin{tikzpicture}
+  \node[neuron,minimum size=26pt,font=\small] (p) at (0,0) {3};
+  \node (x1) at (-2.6,0.7) {\(x_1\)};
+  \node (x2) at (-2.6,-0.7) {\(x_2\)};
+  \draw[->] (x1) -- (p) node[pos=0.45,wlabel,above=1pt] {\(-2\)};
+  \draw[->] (x2) -- (p) node[pos=0.45,wlabel,below=1pt] {\(-2\)};
+  \draw[->] (p) -- (2,0) node[right] {output};
+  \node[font=\scriptsize,black!60] at (0,-0.75) {bias};
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+\(x_1\)&\(x_2\)& \((-2)x_1+(-2)x_2+3\) & output\\
+\midrule
+0&0& \((-2)\cdot0+(-2)\cdot0+3=3\) & 1\\
+0&1& \((-2)\cdot0+(-2)\cdot1+3=1\) & 1\\
+1&0& \((-2)\cdot1+(-2)\cdot0+3=1\) & 1\\
+1&1& \((-2)\cdot1+(-2)\cdot1+3=-1\) & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+The output is 0 only when both inputs are 1: this perceptron is a
+\textbf{NAND} gate (``not AND''). These are the same weights and bias as
+worked example~1 of the week~1 perceptron handout.
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 3. More gates}
+\begin{center}
+\begin{tabular}{lcccl}
+\toprule
+Gate & weights & bias & outputs for \(00,01,10,11\) & why\\
+\midrule
+AND  & \((1,1)\)   & \(-1.5\) & 0, 0, 0, 1 & only \(1+1=2\) beats \(1.5\)\\
+OR   & \((1,1)\)   & \(-0.5\) & 0, 1, 1, 1 & any single 1 beats \(0.5\)\\
+NAND & \((-2,-2)\) & \(3\)    & 1, 1, 1, 0 & only \(-4\) pulls the score below 0\\
+NOT (one input) & \((-1)\) & \(0.5\) & \(x=0\to1,\ x=1\to0\) & \\
+\bottomrule
+\end{tabular}
+\end{center}
+Check one: OR on \((0,1)\) gives \(0+1-0.5=0.5>0\), so 1. Many other
+weight choices work too; only the sign of \(w\cdot x+b\) on each row
+matters. XOR (1 when the inputs differ) is the famous gate a \emph{single}
+perceptron cannot compute, because no straight line separates its 1s from
+its 0s (see the week~1 handout). The next section builds it from several.
+
+\subsection*{NAND is universal, so perceptrons are too}
+
+The NAND gate is \textbf{universal for computation}: any computation can be
+built from NAND gates alone. For example, here is a circuit that adds two
+bits \(x_1\) and \(x_2\). It computes the bitwise sum \(x_1\oplus x_2\)
+(1 when exactly one input is 1) and a carry bit \(x_1x_2\) (1 when both are
+1).
+
+\begin{center}
+\begin{tikzpicture}[circuit logic US,every circuit symbol/.style={thick,draw=inkblue,fill=white}]
+  \node[nand gate,inputs=nn] (g1) at (2.2,0) {};
+  \node[nand gate,inputs=nn] (g2) at (4.4,1.3) {};
+  \node[nand gate,inputs=nn] (g3) at (4.4,-1.3) {};
+  \coordinate (o) at (0.3,0);
+  \node[left] (x1) at (g2.input 1 -| o) {\(x_1\)};
+  \node[left] (x2) at (g3.input 2 -| o) {\(x_2\)};
+  \node[nand gate,inputs=nn] (g4) at (6.6,0) {};
+  \node[nand gate,inputs=nn] (g5) at (4.4,-3.1) {};
+  \coordinate (bx) at (3.3,0); \coordinate (v39) at (3.9,0); \coordinate (v10) at (1.0,0); \coordinate (v14) at (1.4,0);
+  \draw (x1) -- (g2.input 1);
+  \draw (x2) -- (g3.input 2);
+  \draw (x1 -| v10) |- (g1.input 1); \fill (x1 -| v10) circle (1.5pt);
+  \draw (x2 -| v14) |- (g1.input 2); \fill (x2 -| v14) circle (1.5pt);
+  \draw (g1.output) -- (bx);
+  \draw (bx) |- (g2.input 2);
+  \draw (bx) |- (g3.input 1);
+  \draw (bx) |- (g5.input 1);
+  \draw (g5.input 1 -| bx) |- (g5.input 2);
+  \fill (bx) circle (1.5pt);
+  \fill (g3.input 1 -| bx) circle (1.5pt);
+  \fill (g5.input 1 -| bx) circle (1.5pt);
+  \draw (g2.output) -- ++(0.4,0) |- (g4.input 1);
+  \draw (g3.output) -- ++(0.4,0) |- (g4.input 2);
+  \draw (g4.output) -- ++(0.6,0) node[right] {sum: \(x_1\oplus x_2\)};
+  \draw (g5.output) -- ++(2.8,0) node[right] {carry bit: \(x_1x_2\)};
+  \foreach \g in {1,...,5} \node[font=\tiny,black!60] at ($(g\g)+(0,0.42)$) {\(g_\g\)};
+\end{tikzpicture}
+\end{center}
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 4. Trace the adder}
+Each gate is a NAND, so its output is 0 only when both its inputs are 1.
+Gate \(g_5\) receives \(g_1\) twice, so it computes NAND\((g_1,g_1)=\)
+NOT \(g_1\) \(=\) AND\((x_1,x_2)\).
+\begin{center}
+\begin{tabular}{cc|ccccc|cc}
+\toprule
+\(x_1\)&\(x_2\)& \(g_1\) & \(g_2=\)NAND\((x_1,g_1)\) & \(g_3=\)NAND\((g_1,x_2)\) & \(g_4\) & \(g_5\) & sum & carry\\
+\midrule
+0&0& 1&1&1&0&0& 0&0\\
+0&1& 1&1&0&1&0& 1&0\\
+1&0& 1&0&1&1&0& 1&0\\
+1&1& 0&1&1&0&1& 0&1\\
+\bottomrule
+\end{tabular}
+\end{center}
+Reading ``carry, sum'' as a two-bit number gives \(0+0=00\), \(0+1=01\),
+\(1+0=01\), \(1+1=10\) (binary for 2). The circuit adds.
+
+\subsection*{The same adder as a network of perceptrons}
+
+Replace every NAND gate by a perceptron with two inputs, each of weight
+\(-2\), and bias \(3\). (The bottom-right perceptron is moved slightly to
+make the arrows easier to draw.)
+
+\begin{center}
+\begin{tikzpicture}
+  \node (x1) at (0,1.4) {\(x_1\)};
+  \node (x2) at (0,-1.4) {\(x_2\)};
+  \node[neuron] (g1) at (2,0) {};
+  \node[neuron] (g2) at (4,1.4) {};
+  \node[neuron] (g3) at (4,-1.4) {};
+  \node[neuron] (g4) at (6,0) {};
+  \node[neuron] (g5) at (4.6,-3.0) {};
+  \draw[->] (x1) -- (g1); \draw[->] (x2) -- (g1);
+  \draw[->] (x1) -- (g2); \draw[->] (x2) -- (g3);
+  \draw[->] (g1) -- (g2); \draw[->] (g1) -- (g3);
+  \draw[->] (g1) to[bend left=12] (g5);
+  \draw[->] (g1) to[bend right=12] (g5);
+  \draw[->] (g2) -- (g4); \draw[->] (g3) -- (g4);
+  \draw[->] (g4) -- (7.4,0) node[right] {sum: \(x_1\oplus x_2\)};
+  \draw[->] (g5) -- (7.4,-3.0) node[right] {carry bit: \(x_1x_2\)};
+  \node[font=\scriptsize,black!60,align=left,anchor=west] at (-0.3,-3.6) {every weight \(-2\), every bias \(3\)};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Two arrows to the same place.} The leftmost perceptron's output is
+used \emph{twice} as input to the bottom perceptron. If the model should not
+allow that, merge the two lines into a single connection of weight \(-4\).
+
+\textcolor{positive}{\textbf{Extra. Why merging works.}} If the same value
+\(g\) arrives on two connections, each of weight \(-2\), the weighted sum
+contains \((-2)g+(-2)g=(-4)g\). One connection of weight \(-4\) contributes
+exactly the same amount, so the perceptron's output never changes. Check:
+\(g_1=1\) gives \(-4+3=-1\), output 0; \(g_1=0\) gives \(0+3=3\), output 1.
+
+\begin{center}
+\begin{tikzpicture}
+  \node (x1) at (0,1.4) {\(x_1\)};
+  \node (x2) at (0,-1.4) {\(x_2\)};
+  \node[neuron] (g1) at (2,0) {};
+  \node[neuron] (g2) at (4,1.4) {};
+  \node[neuron] (g3) at (4,-1.4) {};
+  \node[neuron] (g4) at (6,0) {};
+  \node[neuron] (g5) at (4.6,-3.0) {};
+  \draw[->] (x1) -- (g1); \draw[->] (x2) -- (g1);
+  \draw[->] (x1) -- (g2); \draw[->] (x2) -- (g3);
+  \draw[->] (g1) -- (g2); \draw[->] (g1) -- (g3);
+  \draw[->,positive,thick] (g1) -- (g5) node[pos=0.55,wlabel,text=positive,below left=0pt] {\(-4\)};
+  \draw[->] (g2) -- (g4); \draw[->] (g3) -- (g4);
+  \draw[->] (g4) -- (7.4,0) node[right] {sum: \(x_1\oplus x_2\)};
+  \draw[->] (g5) -- (7.4,-3.0) node[right] {carry bit: \(x_1x_2\)};
+  \node[font=\scriptsize,black!60,align=left,anchor=west] at (-0.3,-3.6) {unmarked weights \(-2\), all biases \(3\)};
+\end{tikzpicture}
+\end{center}
+
+\subsection*{The input layer}
+
+So far inputs have been drawn as variables floating on the left. It is
+conventional to draw them as an extra layer of perceptrons, the
+\textbf{input layer}:
+
+\begin{center}
+\begin{tikzpicture}
+  \node[inneuron] (x1) at (0,1.4) {};
+  \node[inneuron] (x2) at (0,-1.4) {};
+  \node[left=4pt] at (x1.west) {\(x_1\)};
+  \node[left=4pt] at (x2.west) {\(x_2\)};
+  \node[neuron] (g1) at (2,0) {};
+  \node[neuron] (g2) at (4,1.4) {};
+  \node[neuron] (g3) at (4,-1.4) {};
+  \node[neuron] (g4) at (6,0) {};
+  \node[neuron] (g5) at (4.6,-3.0) {};
+  \draw[->] (x1) -- (g1); \draw[->] (x2) -- (g1);
+  \draw[->] (x1) -- (g2); \draw[->] (x2) -- (g3);
+  \draw[->] (g1) -- (g2); \draw[->] (g1) -- (g3);
+  \draw[->,positive,thick] (g1) -- (g5) node[pos=0.55,wlabel,text=positive,below left=0pt] {\(-4\)};
+  \draw[->] (g2) -- (g4); \draw[->] (g3) -- (g4);
+  \draw[->] (g4) -- (7.4,0) node[right] {sum: \(x_1\oplus x_2\)};
+  \draw[->] (g5) -- (7.4,-3.0) node[right] {carry bit: \(x_1x_2\)};
+  \node[font=\small,positive] at (0,-2.2) {input layer};
+\end{tikzpicture}
+\end{center}
+
+An input perceptron is drawn with an output but no inputs,
+\begin{tikzpicture}[baseline=-3pt]
+  \node[inneuron,minimum size=12pt] (i) at (0,0) {};
+  \draw[->] (i) -- (1.0,0);
+\end{tikzpicture}\,,
+but this is shorthand. A real perceptron with no inputs would have weighted
+sum \(w\cdot x=0\) always, so it would output 1 if \(b>0\) and 0 if
+\(b\le0\): a fixed value, not the desired \(x_1\). Think of input
+``perceptrons'' as special units that are simply defined to output the
+desired values \(x_1,x_2,\dots\).
+
+\begin{keybox}{Principle 4. Networks of perceptrons can compute anything, and they can learn.}
+Because NAND gates are universal and a perceptron can be a NAND gate,
+perceptrons are universal for computation. That is reassuring (a network is
+as powerful as any computer) but also disappointing, if perceptrons were
+just a new kind of NAND gate. The better news is that we can design
+\emph{learning algorithms} that tune the weights and biases automatically,
+in response to external stimuli and without a programmer. Instead of laying
+out a circuit by hand, the network learns to solve problems, including ones
+where designing a circuit directly would be extremely difficult.
+\end{keybox}
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 4b. Why a perceptron can't be an input unit}
+Try to make a real perceptron with no inputs output \(x_1\). With no
+inputs, \(w\cdot x=0\), so the output depends only on the bias:
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+bias \(b\) & \(w\cdot x+b\) & output when \(x_1=0\) & output when \(x_1=1\)\\
+\midrule
+\(3\)  & \(3>0\)   & 1 (wrong) & 1\\
+\(0\)  & \(0\le0\) & 0 & 0 (wrong)\\
+\(-1\) & \(-1\le0\) & 0 & 0 (wrong)\\
+\bottomrule
+\end{tabular}
+\end{center}
+Whatever \(b\) you choose, the output is stuck at one value and is wrong
+for one of the two inputs. So input units are not perceptrons: they simply
+hold the value \(x_1\), like the pixel values of an image.
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 4c. Building other gates from NAND}
+``NAND is universal'' means every other gate can be built from NANDs alone.
+Two examples, each using perceptrons with weights \(-2,-2\) and bias \(3\):
+
+\textbf{NOT from one NAND.} Feed the same input \(a\) into both inputs:
+NAND\((a,a)\) is 1 when \(a=0\) and 0 when \(a=1\), which is NOT \(a\). As a
+single perceptron (merging the two \(-2\) weights into \(-4\)):
+\(a=0\) gives \(0+3=3>0\), output 1; \(a=1\) gives \(-4+3=-1\le0\),
+output 0.
+
+\textbf{OR from three NANDs.} OR\((a,b)=\)
+NAND\(\big(\text{NOT }a,\ \text{NOT }b\big)\), where each NOT is a NAND with
+its input doubled:
+\begin{center}
+\begin{tabular}{cc|cc|c|c}
+\toprule
+\(a\)&\(b\)& NOT \(a\) & NOT \(b\) & NAND(NOT \(a\), NOT \(b\)) & OR\((a,b)\)\\
+\midrule
+0&0&1&1&0&0\\
+0&1&1&0&1&1\\
+1&0&0&1&1&1\\
+1&1&0&0&1&1\\
+\bottomrule
+\end{tabular}
+\end{center}
+The last two columns agree, so three NAND perceptrons compute OR. Likewise
+AND\((a,b)=\) NOT NAND\((a,b)\) needs two (this is the carry bit in the
+adder). Keep combining and you can build an adder, a multiplier, and in
+principle a whole computer, which is what ``perceptrons are universal''
+means.
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 4d. Designing versus learning a gate}
+
+So far we \emph{designed} the NAND perceptron by choosing \(-2,-2,3\) by
+hand. Instead, let a learning algorithm find weights from the truth table.
+Use the perceptron rule from the week~1 perceptron handout: for each row,
+compute the prediction \(\hat y\), the error \(e=y-\hat y\), and update
+\(w\to w+e\,x\), \(b\to b+e\) (learning rate 1). Start from \(w=(0,0)\),
+\(b=0\).
+
+\textbf{First pass through the four rows (epoch 1).}
+\begin{center}
+\begin{tabular}{cccccccl}
+\toprule
+\(x\) & target \(y\) & \(w\) & \(b\) & \(z=w\cdot x+b\) & \(\hat y\) & \(e\) & update\\
+\midrule
+\((0,0)\) & 1 & \((0,0)\) & 0 & 0 & 0 & \(+1\) & \(b\to1\)\\
+\((0,1)\) & 1 & \((0,0)\) & 1 & 1 & 1 & 0 & none\\
+\((1,0)\) & 1 & \((0,0)\) & 1 & 1 & 1 & 0 & none\\
+\((1,1)\) & 0 & \((0,0)\) & 1 & 1 & 1 & \(-1\) & \(w\to(-1,-1)\), \(b\to0\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Keep going.} Repeating passes, the number of mistakes per pass is
+\(2,\,3,\,3,\,2,\,1,\,0\). In pass 6 every row is correct, and the
+algorithm stops at
+\[
+w=(-2,\,-1),\qquad b=3.
+\]
+Check: \((0,0)\to3\), \((0,1)\to2\), \((1,0)\to1\) are all \(>0\), giving 1;
+\((1,1)\to-2-1+3=0\le0\), giving 0. That is NAND, with \emph{different}
+weights from the hand-designed \((-2,-2)\), because many weight choices work.
+
+\begin{keybox}{What these examples show.}
+\begin{itemize}
+\item Perceptrons can compute anything a circuit can (examples 4c and the
+  adder), so they are as powerful as any computer.
+\item But nobody had to design the learned NAND: the algorithm found
+  working weights from examples alone (example 4d). For a 4-row truth
+  table, design is easy anyway. For recognising a handwritten digit from
+  784 pixels, nobody knows how to write the circuit, but a learning
+  algorithm can still find the weights from labelled images. That is the
+  real power of neural networks.
+\item This simple rule works for a single perceptron, but not for a
+  network with hidden layers. To learn gradually in bigger networks we need small changes to cause small
+  effects, which is why the next section replaces perceptrons with sigmoid
+  neurons.
+\end{itemize}
+\end{keybox}
+
+
+%=====================================================================
+\section{Sigmoid neurons}
+
+\subsection*{What learning needs: small changes, small effects}
+
+Suppose the inputs are the raw pixels of a scanned digit, and we want the
+network to learn weights and biases so that its output classifies the digit
+correctly. Learning works if a \emph{small} change in some weight or bias
+causes only a \emph{small} change in the output.
+
+\begin{center}
+\begin{tikzpicture}
+  \foreach \i in {1,...,5} \node[smallneuron] (a\i) at (0,{0.55*(3-\i)}) {};
+  \foreach \i in {1,...,4} \node[smallneuron] (b\i) at (2.2,{0.6*(2.5-\i)}) {};
+  \foreach \i in {1,...,3} \node[smallneuron] (c\i) at (4.4,{0.6*(2-\i)}) {};
+  \node[smallneuron] (d) at (6.4,0) {};
+  \foreach \i in {1,...,5} \foreach \j in {1,...,4} \draw[black!25] (a\i) -- (b\j);
+  \foreach \i in {1,...,4} \foreach \j in {1,...,3} \draw[black!25] (b\i) -- (c\j);
+  \foreach \j in {1,...,3} \draw[black!25] (c\j) -- (d);
+  \draw[positive,very thick] (a2) -- (b2);
+  \node[positive,font=\small] at (1.0,1.55) {\(w+\Delta w\)};
+  \draw[positive,->] (1.0,1.3) -- (1.05,0.45);
+  \draw[->] (d) -- (7.3,0) node[right,font=\small,align=left] {output \(+\ \Delta\)output};
+  \node[font=\footnotesize,black!60] at (3.2,-1.8) {a small change in any weight (or bias) causes a small change in the output};
+\end{tikzpicture}
+\end{center}
+
+If this held, we could learn by repeated small corrections. For example, if
+the network wrongly classified an image of a 9 as an 8, we could find a
+small change in the weights and biases that moves it a little closer to
+``9'', and repeat, producing better and better output. The network would be
+learning.
+
+\textbf{Perceptrons don't behave this way.} A small change to one
+perceptron's weights or bias can flip its output completely, from 0 to 1.
+That flip can change the rest of the network's behaviour in some very
+complicated way. The 9 might now be correct, but the network's behaviour on
+all the other images has probably changed in a hard-to-control way.
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 5. A tiny change, a total flip}
+Take a perceptron with \(w=(1,1)\), \(b=-1\) and input \(x=(1,0)\).
+\begin{enumerate}
+\item \(z=w\cdot x+b=1+0-1=0\le0\), so output 0.
+\item Nudge the bias by \(\Delta b=+0.01\): \(z=0.01>0\), so output 1.
+\end{enumerate}
+A change of 0.01 moved the output by its full range, 1. Worse, for most
+other inputs the same nudge changes nothing at all, so there is no gradual
+signal to follow. A sigmoid neuron with the same numbers outputs
+\(\sigmoid(0)=0.5\) and then \(\sigmoid(0.01)\approx0.5025\): a small
+change in, a small change out.
+
+\subsection*{Definition of the sigmoid neuron}
+
+A sigmoid neuron is drawn like a perceptron:
+\begin{center}
+\begin{tikzpicture}
+  \node[neuron,minimum size=26pt] (p) at (0,0) {};
+  \foreach \i/\y in {1/0.9,2/0,3/-0.9} {
+    \node (x\i) at (-2.6,\y) {\(x_\i\)};
+    \draw[->] (x\i) -- (p) node[pos=0.45,wlabel,above=1pt] {\(w_\i\)};
+  }
+  \draw[->] (p) -- (2.2,0) node[right] {output \(=\sigmoid(w\cdot x+b)\)};
+  \node[font=\scriptsize,black!60] at (0,-0.75) {bias \(b\)};
+\end{tikzpicture}
+\end{center}
+The differences from a perceptron:
+\begin{itemize}
+\item Inputs can be \emph{any} value between 0 and 1, not just 0 or 1. For
+  instance, \(0.638\ldots\) is a valid input.
+\item It still has weights \(w_1,w_2,\dots\) and a bias \(b\), but the
+  output is \(\sigmoid(w\cdot x+b)\), where \(\sigmoid\) is the
+  \textbf{sigmoid function}
+\end{itemize}
+\[
+\sigmoid(z)\equiv\frac{1}{1+e^{-z}}. \tag{3}
+\]
+Written out in full, the output of a sigmoid neuron with inputs
+\(x_1,x_2,\dots\), weights \(w_1,w_2,\dots\) and bias \(b\) is
+\[
+\frac{1}{1+\exp\!\left(-\sum_j w_jx_j-b\right)}. \tag{4}
+\]
+\(\sigmoid\) is also called the \emph{logistic function}, and these neurons
+\emph{logistic neurons}. The book sticks with ``sigmoid''.
+
+\subsection*{The shape: a smoothed-out step}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=7.4cm,height=4.6cm,xmin=-4.5,xmax=4.5,ymin=-0.05,ymax=1.08,
+  axis lines=middle,xlabel={\(z\)},title={\small sigmoid function},
+  xtick={-4,-3,...,4},ytick={0,0.5,1},tick label style={font=\scriptsize},
+  every axis x label/.style={at={(ticklabel* cs:1)},anchor=west}]
+  \addplot[inkblue,very thick,domain=-4.5:4.5,samples=120] {1/(1+exp(-x))};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=7.4cm,height=4.6cm,xmin=-4.5,xmax=4.5,ymin=-0.05,ymax=1.08,
+  axis lines=middle,xlabel={\(z\)},title={\small step function},
+  xtick={-4,-3,...,4},ytick={0,0.5,1},tick label style={font=\scriptsize},
+  every axis x label/.style={at={(ticklabel* cs:1)},anchor=west}]
+  \addplot[positive,very thick,domain=-4.5:0] {0};
+  \addplot[positive,very thick,domain=0:4.5] {1};
+  \addplot[positive,dashed] coordinates {(0,0) (0,1)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item If \(z=w\cdot x+b\) is large and positive, \(e^{-z}\approx0\), so
+  \(\sigmoid(z)\approx1\): just like a perceptron outputting 1.
+\item If \(z\) is very negative, \(e^{-z}\to\infty\), so
+  \(\sigmoid(z)\approx0\): just like a perceptron outputting 0.
+\item Only when \(z\) is of modest size does the sigmoid neuron differ much
+  from a perceptron.
+\end{itemize}
+If \(\sigmoid\) were the step function, the sigmoid neuron \emph{would be}
+a perceptron, outputting 1 or 0 depending on the sign of \(w\cdot x+b\).
+(Strictly, at \(z=0\) the perceptron outputs 0 while the step function as
+drawn outputs 1, so the step would need changing at that one point.)
+
+\subsection*{\textcolor{positive}{Extra.} A table of sigmoid values}
+\begin{center}
+\begin{tabular}{l*{9}{c}}
+\toprule
+\(z\) & \(-6\) & \(-4\) & \(-2\) & \(-1\) & \(0\) & \(1\) & \(2\) & \(4\) & \(6\)\\
+\midrule
+\(\sigmoid(z)\) & 0.0025 & 0.018 & 0.119 & 0.269 & 0.5 & 0.731 & 0.881 & 0.982 & 0.9975\\
+\bottomrule
+\end{tabular}
+\end{center}
+Two patterns worth remembering: \(\sigmoid(0)=\tfrac12\) exactly, and the
+curve is symmetric, \(\sigmoid(-z)=1-\sigmoid(z)\) (for example
+\(0.269=1-0.731\)). Past \(|z|\approx4\) the neuron is within 2\% of a
+perceptron's answer.
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 6. Compute a sigmoid neuron's output}
+Inputs \(x=(0.5,\,0.2,\,0.9)\), weights \(w=(2,\,-1,\,0.5)\), bias
+\(b=-0.5\).
+\begin{enumerate}
+\item Weighted sum: \(w\cdot x=2(0.5)+(-1)(0.2)+0.5(0.9)=1-0.2+0.45=1.25\).
+\item Add the bias: \(z=1.25-0.5=0.75\).
+\item Exponential: \(e^{-0.75}\approx0.4724\).
+\item Output: \(\sigmoid(0.75)=1/(1+0.4724)=1/1.4724\approx0.679\).
+\end{enumerate}
+A perceptron with the same numbers would output 1 (since \(z>0\)). The
+sigmoid neuron says ``1-ish, with some uncertainty'': 0.679.
+
+\subsection*{Why smoothness is the crucial fact}
+
+It is the \emph{smoothness} of \(\sigmoid\) that matters, not its exact
+formula. Smoothness means small changes \(\Delta w_j\) in the weights and
+\(\Delta b\) in the bias produce a small change \(\Delta\)output. Calculus
+says
+\[
+\Delta\text{output}\approx\sum_j\frac{\partial\,\text{output}}{\partial w_j}\Delta w_j
+ +\frac{\partial\,\text{output}}{\partial b}\Delta b, \tag{5}
+\]
+where the sum is over all the weights, and
+\(\partial\,\text{output}/\partial w_j\) and \(\partial\,\text{output}/\partial b\)
+are partial derivatives of the output with respect to \(w_j\) and \(b\).
+
+\begin{keybox}{Principle 5. \(\Delta\)output is (approximately) a linear function of the changes.}
+Don't panic about the partial derivatives. Equation (5) just says each
+small change contributes a fixed rate times its size, and the
+contributions add. A partial derivative is that rate: ``how much does the
+output move per unit change in this one parameter, holding the others
+fixed?'' Linearity makes it easy to choose small changes to the weights and
+bias that produce any desired small change in the output.
+\end{keybox}
+
+\subsection*{\textcolor{positive}{Extra.} Worked example 7. Predict a change with equation (5)}
+For a sigmoid neuron, the derivative has a neat form,
+\(\sigmoid'(z)=\sigmoid(z)\,(1-\sigmoid(z))\). By the chain rule, since
+\(z=\sum_j w_jx_j+b\),
+\[
+\frac{\partial\,\text{output}}{\partial w_j}=\sigmoid'(z)\,x_j,\qquad
+\frac{\partial\,\text{output}}{\partial b}=\sigmoid'(z).
+\]
+Continue worked example 6, where \(z=0.75\) and \(\sigmoid(z)=0.679\).
+\begin{enumerate}
+\item Slope: \(\sigmoid'(0.75)=0.679\times(1-0.679)\approx0.218\).
+\item Change \(w_1\) from 2 to 2.1, so \(\Delta w_1=0.1\). Equation (5)
+  predicts \(\Delta\text{output}\approx0.218\times x_1\times\Delta
+  w_1=0.218\times0.5\times0.1\approx0.0109\).
+\item Check exactly: the new \(z\) is \(0.75+0.5\times0.1=0.80\), and
+  \(\sigmoid(0.80)\approx0.6900\). The true change is
+  \(0.6900-0.6792=0.0108\). The prediction is excellent.
+\item To \emph{raise} the output we could instead change the bias: each
+  \(+0.1\) in \(b\) adds about \(0.218\times0.1\approx0.022\).
+\end{enumerate}
+This is exactly the kind of calculation that learning algorithms
+(gradient descent, covered in the digits and gradient descent summary) repeat millions of times.
+
+\subsection*{Why this particular \(\sigmoid\)?}
+
+Later the book sometimes uses neurons whose output is \(f(w\cdot x+b)\) for
+some other \textbf{activation function} \(f(\cdot)\). The main thing that
+changes is the values of the partial derivatives in (5). The sigmoid is
+chosen because exponentials have lovely properties when differentiated
+(as in \(\sigmoid'=\sigmoid(1-\sigmoid)\) above), which simplifies the
+algebra. It is common in neural network work and is the activation
+function used most in the book.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=10cm,height=4.8cm,xmin=-6,xmax=6,ymin=-0.05,ymax=1.08,
+  axis lines=middle,xlabel={\(z\)},legend style={font=\scriptsize,draw=none,at={(0.02,0.95)},anchor=north west},
+  xtick={-6,-4,...,6},ytick={0,0.25,0.5,1},tick label style={font=\scriptsize},
+  every axis x label/.style={at={(ticklabel* cs:1)},anchor=west}]
+  \addplot[inkblue,very thick,domain=-6:6,samples=120] {1/(1+exp(-x))};
+  \addlegendentry{\(\sigmoid(z)\)}
+  \addplot[positive,very thick,domain=-6:6,samples=120] {exp(-x)/(1+exp(-x))^2};
+  \addlegendentry{\(\sigmoid'(z)=\sigmoid(z)(1-\sigmoid(z))\)}
+\end{axis}
+\end{tikzpicture}\\
+{\footnotesize \textcolor{positive}{\textbf{Extra.}} The slope is largest
+(0.25) at \(z=0\) and nearly zero for large \(|z|\): a neuron that is very
+sure of its answer barely responds to small changes.}
+\end{center}
+
+\subsection*{Interpreting the output}
+
+A sigmoid neuron outputs any real number between 0 and 1, so values like
+0.173 and 0.689 are legitimate. That is useful when the output should
+represent, say, the average pixel intensity of an image. It is a nuisance
+when we want a yes/no answer such as ``the input image is a 9''. The fix is
+a convention: treat any output of at least 0.5 as ``9'' and anything less
+than 0.5 as ``not a 9''. The book always states such conventions
+explicitly.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textcolor{positive}{\textbf{Extra}} & Perceptron & Sigmoid neuron\\
+\midrule
+Inputs & 0 or 1 & any value in \([0,1]\)\\
+Output & 0 or 1, by the sign of \(w\cdot x+b\) & \(\sigmoid(w\cdot x+b)\), anywhere in \((0,1)\)\\
+Response to a small change & none, or a full flip & a small, predictable change (equation 5)\\
+Good for learning? & hard to train gradually & yes: the basis of gradient descent\\
+Relationship & & a smoothed-out perceptron; identical for very large \(|z|\)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Exercises}
+
+\textbf{Exercise 1. Sigmoid neurons simulating perceptrons, part I.}
+Take all the weights and biases in a network of perceptrons and multiply
+them by a positive constant \(c>0\). Show that the network's behaviour does
+not change.
+
+\textbf{Exercise 2. Sigmoid neurons simulating perceptrons, part II.}
+Use the same network of perceptrons, with the overall input fixed (its
+value doesn't matter, only that it is fixed). Suppose the weights and biases
+are such that \(w\cdot x+b\ne0\) for the input \(x\) to every perceptron in
+the network. Now replace all the perceptrons by sigmoid neurons and
+multiply all the weights and biases by \(c>0\). Show that as
+\(c\to\infty\) the sigmoid network behaves exactly like the perceptron
+network. How can this fail when \(w\cdot x+b=0\) for one of the
+perceptrons?
+
+\subsection*{\textcolor{positive}{Extra.} Practice problems, from basic to harder}
+Each problem practises one fundamental idea from these notes. Step-by-step
+solutions, including those for exercises 1 and 2 above, are in the companion
+document \emph{Solutions: perceptrons and sigmoid neurons} (the PDF beside
+this one).
+
+\begin{enumerate}
+\item \textbf{Perceptron output and the boundary case.} A perceptron has
+  weights \(w=(3,-1,2)\) and threshold 2. Using equation (1), find its output
+  for \(x=(1,1,0)\) and for \(x=(1,0,1)\).
+\item \textbf{From threshold to bias.} Rewrite the perceptron of problem 1
+  in bias form, equation (2). Recompute both outputs with \(z=w\cdot x+b\),
+  and say in words what this bias means.
+\item \textbf{Design a decision.} Find weights and a bias for the cheese
+  festival so that you go only if the weather is good \emph{and} at least one
+  of the other two conditions holds. Check all eight input rows.
+\item \textbf{Sigmoid values and symmetry.} Compute \(\sigma(0)\),
+  \(\sigma(2)\) and \(\sigma(-2)\). Then prove algebraically that
+  \(\sigma(-z)=1-\sigma(z)\) for every \(z\).
+\item \textbf{The sigmoid's derivative.} Prove that
+  \(\sigma'(z)=\sigma(z)\big(1-\sigma(z)\big)\). Evaluate it at \(z=0\) and
+  \(z=3\), and explain what the two values say about learning.
+\item \textbf{Equation (5) in action.} A sigmoid neuron has inputs
+  \(x=(1,\,0.5)\), weights \(w=(0.4,\,-0.6)\) and bias \(b=0.1\). (a) Find its
+  output. (b) Use equation (5) to predict the change in output if
+  \(\Delta w_1=0.1\) and \(\Delta b=0.05\), and compare with the exact
+  answer. (c) Find a change \(\Delta w_2\) that exactly cancels a bias change
+  of \(\Delta b=-0.1\), to first order.
+\item \textbf{Proof: one perceptron cannot compute XOR.} XOR outputs 1 when
+  its two inputs differ and 0 when they are equal. Show that no weights
+  \(w_1,w_2\) and bias \(b\) make a single perceptron compute XOR.
+\item \textbf{Challenge: how large must \(c\) be?} Replace the NAND
+  perceptron (weights \(-2,-2\), bias 3) by a sigmoid neuron and multiply its
+  weights and bias by \(c>0\) (exercise 2). Find the smallest \(c\) for which
+  the sigmoid neuron's output is within \(0.01\) of the perceptron's output on
+  all four inputs.
+\end{enumerate}
+
+%=====================================================================
+\section*{Key terms}
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Term & Meaning\\
+\midrule
+Training examples & Labelled data the network learns its rules from\\
+Perceptron & Neuron with binary inputs and output; outputs 1 when \(w\cdot x+b>0\)\\
+Weight & Number saying how much one input counts\\
+Threshold / bias & The level the weighted sum must beat; bias \(b=-\)threshold\\
+Layer & A column of neurons that all take their inputs from the previous column\\
+NAND gate & Logic gate that outputs 0 only when both inputs are 1; universal for computation\\
+Input layer & Special units that simply output the input values\\
+Sigmoid (logistic) neuron & Neuron that outputs \(\sigmoid(w\cdot x+b)\), a smoothed perceptron\\
+Activation function & The function \(f\) in output \(=f(w\cdot x+b)\); here \(f=\sigmoid\)\\
+Learning algorithm & Procedure that tunes weights and biases automatically from data\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vfill
+{\footnotesize\color{black!60}
+\textbf{Note on the source text.} The pasted excerpt was an OCR copy that had
+dropped capital letters, several lower-case letters (such as \emph{x},
+\emph{w}, \emph{b}, \emph{z}), every digit, all equations and every
+figure, and it mixed in the book's sidebar. These were restored from
+context and the original page: the digits 504192, V1's 140 million neurons,
+the 74-line program and its 96\% and 99\% accuracy, Rosenblatt's 1950s and
+1960s work, the festival weights \(6,2,2\) with thresholds 5 and 3, the
+NAND weights \(-2,-2\) and bias 3, the merged weight \(-4\), equations
+(1)--(5), and example outputs 0.173 and 0.689. All figures are redrawn;
+the handwriting figures use a script typeface as a stand-in.}
+
+\end{document}
