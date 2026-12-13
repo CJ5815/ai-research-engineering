@@ -15,3 +15,18 @@
 - **Experiment:** NumPy manual gradients matched centered differences with maximum absolute error approximately `9.27e-12`. The [experiment record](docs/experiments/week-02.md) gives measured training and validation results.
 - **Optional library comparison:** The CPU PyTorch path was skipped because the existing environment lacks PyTorch. The fallback ran successfully.
 - **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (one test).
+
+## 2026-12-12 · Week 1 study handouts and repository housekeeping
+
+- **MkDocs:** Strict local build passed. Both new Week 1 handout PDFs appear in the built `downloads/` folder and are linked from the Week 1 reading section.
+- **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (one test).
+- **Downloads:** `scripts/sync_notebook_downloads.py --check` passed.
+- **Solutions:** Handout solutions remain in `instructions/handouts/` and are not published to the site.
+
+## 2026-12-12 · Week 3 tokenization and text representations
+
+- **MkDocs:** Strict local build passed. All internal links and fragments on the Week 3 lesson, experiment, and assessment pages resolved, as did those on the syllabus, lab index, reading guide, and Week 2 lesson. Escaped dollar amounts render as text, not math.
+- **Notebook:** The Week 3 notebook ran top to bottom in a fresh Jupyter kernel via `nbconvert --execute`. Both figures rendered. The optional `tiktoken` cell took its fallback path because `tiktoken` is not installed. The download copy matches its source (`--check` passed).
+- **Experiment:** Deterministic run with Python 3.11.18, NumPy 2.4.6, and Matplotlib 3.11.2. The [experiment record](docs/experiments/week-03.md) gives the measured values. Every held-out sentence round-tripped at every merge count.
+- **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (14 tests, including 13 new tokenization tests).
+- **Answer key:** The M1–M3 hand calculations and the C1–C2 reference values were reproduced with `src/ai_research/tokenization.py`.

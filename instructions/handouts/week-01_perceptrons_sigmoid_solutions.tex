@@ -1,0 +1,344 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx}
+\usepackage{xcolor,tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+
+\definecolor{inkblue}{HTML}{17475C}
+\definecolor{positive}{HTML}{B84E24}
+\definecolor{notebg}{HTML}{F7F3EE}
+\newcommand{\sigmoid}{\sigma}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\raggedbottom
+
+\newenvironment{keybox}[1]
+  {\par\smallskip\noindent
+   \begin{lrbox}{0}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+   \textbf{\textcolor{inkblue}{#1}}\par\smallskip}
+  {\end{minipage}\end{lrbox}%
+   \fcolorbox{black!15}{notebg}{\usebox{0}}\par\smallskip}
+
+% Problem heading
+\newcommand{\problem}[2]{\subsection*{#1}\emph{#2}\par}
+\newcommand{\takeaway}[1]{\par\textcolor{inkblue}{\textbf{Takeaway.}} #1\par}
+
+\begin{document}
+
+{\small\bfseries\textcolor{inkblue}{AI RESEARCH \& ENGINEERING \hfill WEEK 1 \(\cdot\) SOLUTIONS}}
+\par\vspace{0.45em}
+{\LARGE\bfseries Solutions: perceptrons and sigmoid neurons}
+\par\vspace{0.3em}
+
+Step-by-step solutions to the exercises and practice problems in
+\emph{Perceptrons and sigmoid neurons} (the PDF beside this one in the
+week-01 folder). Each solution names the principle it uses, works through
+the steps, and ends with a one-line takeaway.
+
+\begin{keybox}{The principles these solutions use}
+\begin{enumerate}
+\item[\textbf{P1}] \textbf{Perceptron rule.} Output 1 if \(w\cdot x+b>0\),
+  else 0 (equations 1 and 2, with \(b=-\)threshold).
+\item[\textbf{P2}] \textbf{Sigmoid neuron.} Output
+  \(\sigma(z)=1/(1+e^{-z})\) with \(z=w\cdot x+b\) (equations 3 and 4).
+\item[\textbf{P3}] \textbf{Linear approximation.} Small changes give
+  \(\Delta\text{output}\approx\sum_j\frac{\partial\,\text{output}}{\partial w_j}\Delta w_j+\frac{\partial\,\text{output}}{\partial b}\Delta b\)
+  (equation 5), with \(\frac{\partial\,\text{output}}{\partial w_j}=\sigma'(z)x_j\) and
+  \(\frac{\partial\,\text{output}}{\partial b}=\sigma'(z)\).
+\item[\textbf{P4}] \textbf{Decision boundary.} A perceptron splits inputs by
+  the line (or plane) \(w\cdot x+b=0\).
+\end{enumerate}
+\end{keybox}
+
+\section{Exercises from the book}
+
+
+\problem{Exercise 1. Scaling a perceptron network}
+{Multiply every weight and bias by \(c>0\). Show the behaviour doesn't change.}
+
+\textbf{Principle.} A perceptron's output depends only on the \emph{sign}
+of \(w\cdot x+b\).
+
+\textbf{Solution.} After scaling, each perceptron computes
+\((cw)\cdot x+cb=c\,(w\cdot x+b)\). Multiplying by a positive number never
+changes the sign, and zero stays zero. So every perceptron gives the same
+output as before on the same input. The input layer is unchanged, so the
+first layer's outputs are unchanged; those are the next layer's inputs, so
+its outputs are unchanged too, and so on through the network.
+
+Example: the NAND perceptron with \(c=10\) has weights \(-20,-20\) and bias
+30. On \((1,1)\) it computes \(-20-20+30=-10\le0\), output 0, exactly as
+before (where the score was \(-1\)).
+
+\takeaway{Only the sign of \(z\) matters to a perceptron, so uniform positive scaling is invisible.}
+
+\problem{Exercise 2. Sigmoid neurons become perceptrons as \(c\to\infty\)}
+{Show the scaled sigmoid network matches the perceptron network in the
+limit, and find where this fails.}
+
+\textbf{Principle.} \(\sigma(cz)\to1\) if \(z>0\) and \(\to0\) if \(z<0\)
+as \(c\to\infty\).
+
+\textbf{Solution.} After scaling, a sigmoid neuron outputs
+\(\sigmoid\big(c\,(w\cdot x+b)\big)\). Let \(z=w\cdot x+b\ne0\).
+\begin{itemize}
+\item If \(z>0\), then \(cz\to+\infty\) and \(\sigmoid(cz)\to1\), the
+  perceptron's output.
+\item If \(z<0\), then \(cz\to-\infty\) and \(\sigmoid(cz)\to0\), the
+  perceptron's output.
+\end{itemize}
+Apply this layer by layer: in the limit, each layer receives exactly the
+inputs the perceptron network would, so it produces the same outputs.
+(With finite \(c\) the outputs are only close, and the small errors pass to
+later layers, but they vanish as \(c\to\infty\).) The scaled sigmoid
+becomes a step function:
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=9cm,height=4.4cm,xmin=-3,xmax=3,ymin=-0.05,ymax=1.08,
+  axis lines=middle,xlabel={\(z\)},legend style={font=\scriptsize,draw=none,at={(0.02,0.95)},anchor=north west},
+  xtick={-3,...,3},ytick={0,0.5,1},tick label style={font=\scriptsize},
+  every axis x label/.style={at={(ticklabel* cs:1)},anchor=west}]
+  \addplot[black!35,thick,domain=-3:3,samples=120] {1/(1+exp(-x))};
+  \addlegendentry{\(c=1\)}
+  \addplot[inkblue!70,thick,domain=-3:3,samples=160] {1/(1+exp(-3*x))};
+  \addlegendentry{\(c=3\)}
+  \addplot[positive,very thick,domain=-3:3,samples=300] {1/(1+exp(-20*x))};
+  \addlegendentry{\(c=20\)}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+NAND neuron, input & \(z\) & \(\sigmoid(cz)\), \(c=1\) & \(\sigmoid(cz)\), \(c=10\)\\
+\midrule
+\((0,0)\) & \(3\) & 0.953 & \(\approx1.0000\)\\
+\((0,1)\) or \((1,0)\) & \(1\) & 0.731 & 0.99995\\
+\((1,1)\) & \(-1\) & 0.269 & 0.000045\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Where it fails.} If \(z=w\cdot x+b=0\) for some perceptron, then
+\(cz=0\) for every \(c\), so the sigmoid neuron outputs
+\(\sigmoid(0)=\tfrac12\) forever, while the perceptron outputs 0. Scaling
+cannot fix it, and that \(\tfrac12\) feeds into later layers, which may then
+behave differently. (Worked example~5 is such a case: \(w=(1,1)\),
+\(b=-1\), \(x=(1,0)\).)
+
+\takeaway{A sigmoid neuron with huge weights is a perceptron, except exactly on the boundary \(z=0\), where it outputs \(\tfrac12\).}
+
+
+\section{Practice problems}
+
+\problem{Problem 1. Perceptron output and the boundary case}
+{\(w=(3,-1,2)\), threshold 2. Outputs for \(x=(1,1,0)\) and \(x=(1,0,1)\)?}
+
+\textbf{Principle.} P1 in threshold form: output 1 only if
+\(\sum_j w_jx_j\) is \emph{strictly greater} than the threshold.
+
+\textbf{Step 1.} \(x=(1,1,0)\): \(3(1)+(-1)(1)+2(0)=2\).
+
+\textbf{Step 2.} \(2\le2\), so the output is \textbf{0}. Equal to the
+threshold is not enough.
+
+\textbf{Step 3.} \(x=(1,0,1)\): \(3+0+2=5>2\), so the output is \textbf{1}.
+
+\takeaway{Always check the boundary: ``\(\le\) threshold'' means 0.}
+
+\problem{Problem 2. From threshold to bias}
+{Rewrite problem 1 with a bias and recompute.}
+
+\textbf{Principle.} P1: \(b=-\text{threshold}\), and
+\(\sum w_jx_j>\text{threshold}\iff w\cdot x+b>0\).
+
+\textbf{Step 1.} \(b=-2\).
+
+\textbf{Step 2.} \(x=(1,1,0)\): \(z=2-2=0\le0\), output 0.
+\(x=(1,0,1)\): \(z=5-2=3>0\), output 1. Same answers.
+
+\textbf{Step 3. Meaning.} \(b=-2\) means the inputs must supply more than
+2 units of weighted evidence before the perceptron fires. A more negative
+bias makes it harder to fire.
+
+\takeaway{Bias and threshold are the same information with opposite sign;
+the bias form just compares with 0.}
+
+\problem{Problem 3. Design a decision}
+{Go only if the weather is good AND at least one other condition holds.}
+
+\textbf{Principle.} P1 as weighing evidence: make weather necessary but
+not sufficient, and make the others unable to win without it.
+
+\textbf{Step 1. Choose weights.} Weather \(w_1=2\), partner \(w_2=1\),
+transit \(w_3=1\).
+
+\textbf{Step 2. Choose the bias.} Weather plus one other gives 3 (must
+fire). Weather alone gives 2, and partner plus transit gives 2 (must not
+fire). Any bias between \(-3\) and \(-2\) works; take \(b=-2.5\).
+
+\textbf{Step 3. Check all rows.}
+\begin{center}
+\begin{tabular}{ccccc}
+\toprule
+\(x_1\)&\(x_2\)&\(x_3\)& \(2x_1+x_2+x_3-2.5\) & go?\\
+\midrule
+0&0&0& \(-2.5\) & 0\\
+0&0&1& \(-1.5\) & 0\\
+0&1&0& \(-1.5\) & 0\\
+0&1&1& \(-0.5\) & 0\\
+1&0&0& \(-0.5\) & 0\\
+1&0&1& \(0.5\) & 1\\
+1&1&0& \(0.5\) & 1\\
+1&1&1& \(1.5\) & 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\takeaway{To design a perceptron, list the cases that must fire and must
+not fire, then pick a bias that separates the two groups' weighted sums.}
+
+\problem{Problem 4. Sigmoid values and symmetry}
+{Compute \(\sigma(0),\sigma(2),\sigma(-2)\); prove \(\sigma(-z)=1-\sigma(z)\).}
+
+\textbf{Principle.} P2: \(\sigma(z)=1/(1+e^{-z})\).
+
+\textbf{Step 1.} \(\sigma(0)=1/(1+1)=0.5\).
+
+\textbf{Step 2.} \(e^{-2}\approx0.1353\), so \(\sigma(2)=1/1.1353\approx0.881\).
+\(e^{2}\approx7.389\), so \(\sigma(-2)=1/8.389\approx0.119\).
+Note \(0.881+0.119=1\).
+
+\textbf{Step 3. Proof.} Multiply top and bottom of \(\sigma(-z)\) by
+\(e^{-z}\):
+\[
+\sigma(-z)=\frac{1}{1+e^{z}}=\frac{e^{-z}}{e^{-z}+1}
+=\frac{(1+e^{-z})-1}{1+e^{-z}}=1-\frac{1}{1+e^{-z}}=1-\sigma(z).
+\]
+
+\takeaway{The sigmoid is symmetric about the point \((0,\tfrac12)\): flipping
+the sign of \(z\) flips the output's distance from 1 to its distance from 0.}
+
+\problem{Problem 5. The sigmoid's derivative}
+{Prove \(\sigma'=\sigma(1-\sigma)\); evaluate at 0 and 3.}
+
+\textbf{Principle.} Write \(\sigma(z)=(1+e^{-z})^{-1}\) and use the chain
+rule.
+
+\textbf{Step 1. Differentiate.}
+\(\sigma'(z)=-(1+e^{-z})^{-2}\cdot(-e^{-z})=\dfrac{e^{-z}}{(1+e^{-z})^2}\).
+
+\textbf{Step 2. Split the fraction.}
+\(\dfrac{e^{-z}}{(1+e^{-z})^2}=\dfrac{1}{1+e^{-z}}\cdot\dfrac{e^{-z}}{1+e^{-z}}\).
+The first factor is \(\sigma(z)\). The second is
+\(\dfrac{(1+e^{-z})-1}{1+e^{-z}}=1-\sigma(z)\). So
+\(\sigma'(z)=\sigma(z)(1-\sigma(z))\).
+
+\textbf{Step 3. Evaluate.} \(\sigma'(0)=0.5\times0.5=0.25\), the largest
+possible value. \(\sigma(3)=0.9526\), so
+\(\sigma'(3)=0.9526\times0.0474\approx0.045\).
+
+\textbf{Step 4. Meaning.} Near \(z=0\) the neuron is undecided and very
+responsive to small changes. At \(z=3\) it is confident and responds
+over five times less, so learning through a saturated neuron is slow.
+
+\takeaway{The derivative is cheap to compute from the output itself, and it
+shrinks when the neuron is very sure.}
+
+\problem{Problem 6. Equation (5) in action}
+{\(x=(1,0.5)\), \(w=(0.4,-0.6)\), \(b=0.1\).}
+
+\textbf{Principle.} P3: \(\Delta\text{output}\approx\sigma'(z)\,(x_1\Delta w_1+x_2\Delta w_2+\Delta b)\).
+
+\textbf{(a) Output.} \(z=0.4(1)+(-0.6)(0.5)+0.1=0.4-0.3+0.1=0.2\).
+\(\sigma(0.2)=0.5498\).
+
+\textbf{(b) Predict, then check.} \(\sigma'(0.2)=0.5498\times0.4502=0.2475\).
+The change in \(z\) is \(x_1\Delta w_1+\Delta b=1(0.1)+0.05=0.15\).
+Predicted \(\Delta\text{output}\approx0.2475\times0.15=0.0371\).
+Exact: new \(z=0.35\), \(\sigma(0.35)=0.5866\), change \(0.5866-0.5498=0.0368\).
+The prediction is off by only 0.0003.
+
+\textbf{(c) Cancel a change.} We need \(x_2\Delta w_2+\Delta b=0\), so
+\(0.5\,\Delta w_2-0.1=0\), giving \(\Delta w_2=0.2\). Then \(z\) is
+unchanged and so is the output (exactly, in this case, since \(z\) itself
+does not move).
+
+\takeaway{Every parameter affects the output only through \(z\), so
+changes add up linearly in \(z\) and can reinforce or cancel each other.}
+
+\problem{Problem 7. Proof: one perceptron cannot compute XOR}
+{Show no \(w_1,w_2,b\) work.}
+
+\textbf{Principle.} P1 turns each truth-table row into an inequality; if
+the inequalities contradict each other, no perceptron exists.
+
+\textbf{Step 1. Write the four conditions.}
+\begin{center}
+\begin{tabular}{ccl}
+\toprule
+input & XOR & condition on \(w_1x_1+w_2x_2+b\)\\
+\midrule
+\((0,0)\) & 0 & \(b\le0\) \hfill (i)\\
+\((0,1)\) & 1 & \(w_2+b>0\) \hfill (ii)\\
+\((1,0)\) & 1 & \(w_1+b>0\) \hfill (iii)\\
+\((1,1)\) & 0 & \(w_1+w_2+b\le0\) \hfill (iv)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Step 2. Add (ii) and (iii).} \(w_1+w_2+2b>0\), so
+\(w_1+w_2+b>-b\).
+
+\textbf{Step 3. Use (i).} \(b\le0\) means \(-b\ge0\), so
+\(w_1+w_2+b>0\).
+
+\textbf{Step 4. Contradiction.} That breaks (iv). No choice of
+\(w_1,w_2,b\) satisfies all four rows.
+
+\begin{center}\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1.8cm,y=1.8cm]
+  \draw[->] (-0.2,0) -- (1.4,0) node[right] {\(x_1\)};
+  \draw[->] (0,-0.2) -- (0,1.4) node[above] {\(x_2\)};
+  \fill[positive] (0,1) circle (2.5pt) (1,0) circle (2.5pt);
+  \draw[inkblue,thick,fill=white] (0,0) circle (2.5pt) (1,1) circle (2.5pt);
+  \node[font=\scriptsize,anchor=west] at (1.5,0.9) {\textcolor{positive}{\(\bullet\)} XOR \(=1\)};
+  \node[font=\scriptsize,anchor=west] at (1.5,0.65) {\textcolor{inkblue}{\(\circ\)} XOR \(=0\)};
+\end{tikzpicture}\\
+{\footnotesize No single straight line puts both orange points on one side
+and both blue points on the other.}
+\end{minipage}\end{center}
+
+\takeaway{A perceptron draws one straight boundary (P4). XOR needs two,
+which is why the adder uses a network of several NAND perceptrons.}
+
+\problem{Problem 8. Challenge: how large must \(c\) be?}
+{Scaled sigmoid NAND within 0.01 of the perceptron on all inputs.}
+
+\textbf{Principle.} The scaled neuron outputs \(\sigma(cz)\). Being within
+0.01 of 1 means \(\sigma(cz)\ge0.99\); within 0.01 of 0 means
+\(\sigma(cz)\le0.01\).
+
+\textbf{Step 1. List the scores.} The NAND scores are \(z=3,1,1,-1\)
+(problem table in Section 5). The perceptron outputs are \(1,1,1,0\).
+
+\textbf{Step 2. Find the hardest case.} \(\sigma(cz)\) is closest to
+\(\tfrac12\) when \(|z|\) is smallest, here \(|z|=1\). If those cases are
+within 0.01, the \(z=3\) case is too.
+
+\textbf{Step 3. Solve \(\sigma(c)\ge0.99\).}
+\(\dfrac{1}{1+e^{-c}}\ge0.99\iff1+e^{-c}\le\dfrac{1}{0.99}\iff e^{-c}\le\dfrac{1}{99}\iff c\ge\ln99\approx4.595\).
+
+\textbf{Step 4. The other side.} By the symmetry of problem 4,
+\(\sigma(-c)=1-\sigma(c)\le0.01\) gives the same condition.
+
+\textbf{Step 5. Check.} \(c=4.6\): \(\sigma(4.6)=0.99005\) and
+\(\sigma(-4.6)=0.00995\). Both within 0.01. \checkmark
+
+\takeaway{The input closest to the decision boundary decides how sharp the
+sigmoid must be; a score of \(|z|\) needs \(c\ge\ln99/|z|\).}
+
+\end{document}

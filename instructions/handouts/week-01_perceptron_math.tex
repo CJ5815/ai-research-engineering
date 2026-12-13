@@ -1,0 +1,1002 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{xcolor,tikz,listings}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+
+\definecolor{inkblue}{HTML}{17475C}
+\definecolor{positive}{HTML}{B84E24}
+\definecolor{codebg}{HTML}{F3F6F8}
+\definecolor{notebg}{HTML}{F7F3EE}
+\newcommand{\Real}{\mathbb{R}}
+\newcommand{\indicator}[1]{\mathbf{1}\!\left\{#1\right\}}
+\newcommand{\sigmoid}{\sigma}
+\newcommand{\softplus}{\operatorname{softplus}}
+\newcommand{\mean}{\operatorname{mean}}
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{inkblue}\bfseries,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  rulecolor=\color{black!15},
+  breaklines=true
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\raggedbottom
+
+% A shaded box for key principles and step-by-step procedures.
+\newenvironment{keybox}[1]
+  {\par\smallskip\noindent
+   \begin{lrbox}{0}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+   \textbf{\textcolor{inkblue}{#1}}\par\smallskip}
+  {\end{minipage}\end{lrbox}%
+   \fcolorbox{black!15}{notebg}{\usebox{0}}\par\smallskip}
+
+\begin{document}
+
+{\small\bfseries\textcolor{inkblue}{AI RESEARCH \& ENGINEERING \hfill WEEK 1}}
+\par\vspace{0.45em}
+{\LARGE\bfseries The mathematics of a single neuron}
+\par\vspace{0.3em}
+
+Compute a score by hand, build the same calculation in NumPy, then use an
+error signal to update the weights. Each section states the principle,
+explains why it holds, and then walks through worked examples one step at
+a time. The handout ends with independent practice and a separate section
+of worked solutions.
+
+\subsection*{How to use this handout}
+\begin{enumerate}
+\item Read the principle in each shaded box first. It is the one idea the
+  section depends on.
+\item Work every example with pencil and paper before reading its steps.
+  Then compare line by line.
+\item Run the code examples. Each one ends in \texttt{assert} statements
+  that reproduce the hand calculations, so a silent run means your
+  arithmetic and NumPy agree.
+\item Attempt the practice problems before reading the solutions.
+\end{enumerate}
+
+\subsection*{Notation used throughout}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Symbol & Shape & Meaning\\
+\midrule
+\(x\) & \((d,)\) & one observation (feature vector)\\
+\(X\) & \((n,d)\) & a batch of \(n\) observations, one per row\\
+\(w\) & \((d,)\) & weight vector\\
+\(b\) & scalar & bias\\
+\(z=w^\top x+b\) & scalar & score, also called the logit\\
+\(\hat y\) & scalar in \(\{0,1\}\) & predicted label\\
+\(y\) & scalar in \(\{0,1\}\) & true label\\
+\(e=y-\hat y\) & scalar in \(\{-1,0,1\}\) & perceptron error\\
+\(\eta\) & scalar \(>0\) & learning rate\\
+\(p=\sigmoid(z)\) & scalar in \((0,1)\) & model probability that \(y=1\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\clearpage
+\section{From features to predictions}
+
+A feature vector \(x\in\Real^d\) holds one observation. Each entry of the
+weight vector \(w\in\Real^d\) scales the corresponding feature. The bias
+\(b\in\Real\) adds a constant to the score. The perceptron uses a strict
+threshold, so a score of zero receives label \(0\).
+\begin{align*}
+z &= w^\top x+b=\sum_{j=1}^{d}w_jx_j+b, &
+\hat y&=\indicator{z>0}.
+\end{align*}
+
+\begin{keybox}{Principle 1. A neuron is a weighted vote followed by a threshold.}
+Each feature casts a vote of size \(w_jx_j\). A positive weight means
+``this feature is evidence for label 1,'' and a negative weight means
+``evidence for label 0.'' The bias is the vote cast before any feature is
+seen. The threshold turns the total into a decision.
+\end{keybox}
+
+\subsection*{The dot product, algebraically and geometrically}
+
+The dot product \(w^\top x=\sum_j w_jx_j\) multiplies matching entries and
+adds the results. It also has a geometric meaning. If \(\theta\) is the
+angle between the two vectors, then
+\[
+w^\top x=\lVert w\rVert_2\,\lVert x\rVert_2\cos\theta,
+\qquad \lVert w\rVert_2=\sqrt{w^\top w}.
+\]
+So the dot product is large and positive when \(x\) points in the same
+direction as \(w\), zero when they are perpendicular, and negative when
+they point in opposite directions. Training a neuron amounts to choosing
+a direction \(w\) that points toward the positive examples.
+
+\subsection*{Procedure. Score one observation by hand}
+\begin{enumerate}
+\item Check that \(w\) and \(x\) have the same length \(d\).
+\item Multiply each pair \(w_jx_j\) and write the products in a row.
+\item Add the products, then add \(b\). This is \(z\).
+\item Apply the threshold. Write \(\hat y=1\) only if \(z\) is strictly
+  greater than zero.
+\end{enumerate}
+
+\subsection*{Many observations at once}
+
+With \(n\) observations, store one observation per row of
+\(X\in\Real^{n\times d}\). Multiplying \(Xw\) contracts the feature
+dimension \(d\) and returns one score per row.
+\[
+\underbrace{\boldsymbol z}_{n}
+ =
+\underbrace{X}_{n\times d}\underbrace{w}_{d}
+ +
+b\underbrace{\mathbf 1_n}_{n},
+\qquad
+z_i=\sum_{j=1}^d X_{ij}w_j+b .
+\]
+In NumPy, an array of shape \texttt{(n,d)} multiplied by one of shape
+\texttt{(d,)} gives shape \texttt{(n,)}. Adding \texttt{b} broadcasts the
+scalar. The dot products take \(O(nd)\) arithmetic operations.
+
+\textbf{The shape rule.} In a matrix product the inner dimensions must
+match and they disappear: \((n\times d)(d)\to(n)\). Writing the shapes
+under each symbol, as above, catches most bugs before any code runs.
+
+\textbf{The bias trick.} Append a constant feature \(1\) to every
+observation, \(\tilde x=(x_1,\dots,x_d,1)^\top\), and append \(b\) to the
+weights, \(\tilde w=(w_1,\dots,w_d,b)^\top\). Then
+\(\tilde w^\top\tilde x=w^\top x+b\). This lets every formula for \(w\)
+also cover \(b\), which is why the bias update in Section 2 looks like a
+weight update on a feature equal to \(1\).
+
+\subsection*{Worked example 1. Score the NAND truth table}
+
+Set \(w=(-2,-2)^\top\) and \(b=3\). For \(x=(1,0)^\top\), compute
+\(z=(-2)(1)+(-2)(0)+3=1\), then apply \(\hat y=\indicator{1>0}=1\).
+Apply the same calculation to each row.
+
+\begin{center}
+\begin{minipage}[c]{0.39\linewidth}
+\centering
+\begin{tabular}{rrrr}
+\toprule
+\(x_1\)&\(x_2\)&\(z\)&\(\hat y\)\\
+\midrule
+0&0&3&1\\
+0&1&1&1\\
+1&0&1&1\\
+1&1&$-1$&0\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\begin{minipage}[c]{0.52\linewidth}
+\centering
+\begin{tikzpicture}[x=2cm,y=2cm]
+  \draw[->] (-0.18,0) -- (1.48,0) node[right] {\(x_1\)};
+  \draw[->] (0,-0.2) -- (0,1.43) node[above] {\(x_2\)};
+  \node[below left] at (0,0) {\scriptsize\(0\)};
+  \node[below] at (1,0) {\scriptsize\(1\)};
+  \node[left] at (0,1) {\scriptsize\(1\)};
+  \draw[dashed,inkblue,thick] (0.16,1.34) -- (1.34,0.16);
+  \node[anchor=west,inkblue] at (0.57,1.36) {\scriptsize\(x_1+x_2=1.5\)};
+  \foreach \x/\y in {0/0,0/1,1/0}
+    \fill[positive] (\x,\y) circle (2pt);
+  \draw[inkblue,thick,fill=white] (1,1) circle (2pt);
+  \node[anchor=west] at (0.23,-0.27)
+    {\scriptsize \textcolor{positive}{\(\bullet\)} label \(1\)
+      \qquad \textcolor{inkblue}{\(\circ\)} label \(0\)};
+\end{tikzpicture}
+\end{minipage}
+\end{center}
+
+Solving \(z=0\) gives the dashed decision boundary \(x_1+x_2=1.5\).
+The weight vector is perpendicular to the line. Changing \(b\) while
+holding \(w\) fixed moves the line parallel to itself.
+
+\subsection*{Why the weight vector is perpendicular to the boundary}
+
+The decision boundary is the set \(\{x: w^\top x+b=0\}\). In two
+dimensions it is a line, and in \(d\) dimensions it is a
+\emph{hyperplane}. Take any two points \(u\) and \(v\) on it. Both satisfy
+\(w^\top u+b=0\) and \(w^\top v+b=0\). Subtracting the two equations gives
+\[
+w^\top(u-v)=0 .
+\]
+The vector \(u-v\) runs along the boundary, and its dot product with \(w\)
+is zero, so \(w\) is perpendicular to every direction within the boundary.
+
+\emph{Check with NAND.} The points \(u=(1.5,0)\) and \(v=(0,1.5)\) lie on
+\(x_1+x_2=1.5\). Then \(u-v=(1.5,-1.5)\) and
+\(w^\top(u-v)=(-2)(1.5)+(-2)(-1.5)=0\). The weight vector
+\((-2,-2)\) points down and to the left, toward the side labeled \(1\).
+
+\subsection*{The score measures signed distance}
+
+Dividing the score by \(\lVert w\rVert_2\) gives the signed perpendicular
+distance from \(x\) to the boundary:
+\[
+\operatorname{dist}(x)=\frac{w^\top x+b}{\lVert w\rVert_2}.
+\]
+Positive values lie on the side \(w\) points toward. The size of the
+score therefore says how far a point is from the line, scaled by
+\(\lVert w\rVert_2\).
+
+\subsection*{Worked example 1b. Distances in the NAND example}
+\begin{enumerate}
+\item Compute the norm: \(\lVert w\rVert_2=\sqrt{(-2)^2+(-2)^2}=\sqrt8
+  =2\sqrt2\approx2.8284\).
+\item For \((0,0)\), \(z=3\), so the distance is
+  \(3/(2\sqrt2)\approx1.0607\).
+\item For \((1,1)\), \(z=-1\), so the distance is
+  \(-1/(2\sqrt2)\approx-0.3536\). The minus sign places it on the
+  label-0 side.
+\item Check the first value with the familiar point-to-line formula. The
+  line \(x_1+x_2-1.5=0\) has distance
+  \(\lvert 0+0-1.5\rvert/\sqrt{1^2+1^2}=1.5/\sqrt2\approx1.0607\) from the
+  origin. The two methods agree.
+\end{enumerate}
+
+\subsection*{Worked example 1c. Move the boundary with the bias}
+
+Keep \(w=(-2,-2)^\top\) but lower the bias from \(3\) to \(1\).
+\begin{enumerate}
+\item The new boundary is \(-2x_1-2x_2+1=0\), or \(x_1+x_2=0.5\). It is
+  parallel to the old line and closer to the origin.
+\item Re-score the rows \((0,0),(0,1),(1,0),(1,1)\) to get
+  \(z=(1,-1,-1,-3)\).
+\item Threshold to get \(\hat{\boldsymbol y}=(1,0,0,0)\). The neuron now
+  computes NOR instead of NAND.
+\end{enumerate}
+The same direction \(w\) supports several gates. The bias picks which one
+by sliding the line.
+
+\clearpage
+\section{Learning from a mistake}
+
+Given a labeled row \((x,y)\), compute \(z\), threshold it to get
+\(\hat y\), and set \(e=y-\hat y\). The learning rate \(\eta>0\) scales
+the update. A feature coordinate changes in proportion to its value on
+that row. The bias updates as if it were the weight of a constant
+feature equal to \(1\).
+\[
+w'=w+\eta e x,\qquad b'=b+\eta e.
+\]
+The error takes only three values, so there are only three cases.
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+\(y\) & \(\hat y\) & \(e\) & Name and effect\\
+\midrule
+1 & 0 & \(+1\) & false negative: add \(\eta x\) to \(w\)\\
+0 & 1 & \(-1\) & false positive: subtract \(\eta x\) from \(w\)\\
+\(y\) & \(y\) & \(0\) & correct: no change\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{keybox}{Principle 2. Push the score of a misclassified row toward its correct side.}
+The update adds a multiple of \(x\) to \(w\). This increases
+\(w^\top x\) when \(e=1\) and decreases it when \(e=-1\). Geometrically,
+a false negative rotates \(w\) toward \(x\), and a false positive rotates
+it away.
+\end{keybox}
+
+To see why this rule moves the score in the right direction, substitute
+the new parameters into the score on the \emph{same} row.
+\begin{align*}
+z' &= (w+\eta e x)^\top x + (b+\eta e)\\
+   &= w^\top x+b + \eta e x^\top x + \eta e\\
+   &= z+\eta e(\lVert x\rVert_2^2+1).
+\end{align*}
+The factor \(\lVert x\rVert_2^2+1\) is always at least \(1\), so it never
+changes the sign of the correction. For a false negative \(e=1\) and the
+score rises. For a false positive \(e=-1\) and it falls. For a correct
+prediction \(e=0\) and the parameters stay fixed.
+
+\subsection*{Procedure. One perceptron update}
+\begin{enumerate}
+\item Score the row: \(z=w^\top x+b\).
+\item Threshold: \(\hat y=\indicator{z>0}\).
+\item Error: \(e=y-\hat y\). If \(e=0\), stop here.
+\item Update: \(w'=w+\eta e x\) and \(b'=b+\eta e\).
+\item Check: re-score the same row and confirm
+  \(z'-z=\eta e(\lVert x\rVert_2^2+1)\).
+\end{enumerate}
+
+\subsection*{Worked example 2. Correct a false positive}
+
+Use \(w=(1,-1)^\top\), \(b=0\), \(x=(2,1)^\top\), \(y=0\), and
+\(\eta=\tfrac14\).
+\begin{enumerate}
+\item Compute \(z=2-1=1\). The model predicts \(1\), so \(e=0-1=-1\).
+\item Update \(w'=(1,-1)^\top-\tfrac14(2,1)^\top
+       =(\tfrac12,-\tfrac54)^\top\) and \(b'=-\tfrac14\).
+\item Re-score the row to get
+      \(z'=2(\tfrac12)-\tfrac54-\tfrac14=-\tfrac12\). Check that
+      \(z'-z=-\tfrac32\) agrees with \(\eta e(2^2+1^2+1)\).
+\end{enumerate}
+On a different row \(u\), the change is \(\eta e(x^\top u+1)\). Its sign
+depends on the alignment of \(u\) and \(x\), which is why an update can
+increase errors elsewhere.
+
+\subsection*{Worked example 2b. The same update seen from other rows}
+
+Continue with the update from Worked example 2, where \(\eta e=-\tfrac14\).
+\begin{enumerate}
+\item Take \(u=(0,1)^\top\). Then \(x^\top u+1=1+1=2\), so the predicted
+  change is \(-\tfrac14\cdot2=-\tfrac12\). Directly, the old score is
+  \(0-1+0=-1\) and the new score is \(0-\tfrac54-\tfrac14=-\tfrac32\).
+  The change is \(-\tfrac12\), as predicted.
+\item Take \(u=(-1,0)^\top\). Then \(x^\top u+1=-2+1=-1\), so the
+  predicted change is \((-\tfrac14)(-1)=+\tfrac14\). Directly, the old
+  score is \(-1\) and the new score is \(-\tfrac12-\tfrac14=-\tfrac34\).
+  This score \emph{rose} even though the update was meant to lower scores.
+\end{enumerate}
+Rows that resemble \(x\) move the same way as \(x\). Rows that point away
+from \(x\) move the opposite way.
+
+\subsection*{The perceptron algorithm}
+\begin{enumerate}
+\item Initialize \(w=\mathbf 0\) and \(b=0\).
+\item An \emph{epoch} is one pass over the rows in a fixed order. During
+  the pass, apply the one-row update to each row in turn.
+\item Count the mistakes in the epoch. If the count is zero, every row is
+  classified correctly and the algorithm stops.
+\end{enumerate}
+When the parameters start at zero, the learning rate does not change the
+predictions. Every parameter is a sum of terms \(\eta e x\), so the run
+with rate \(\eta\) has exactly \(\eta\) times the parameters of the run
+with rate \(1\). Multiplying the score by \(\eta>0\) leaves its sign, and
+therefore every label, unchanged.
+
+\subsection*{Worked example 2c. Train AND from scratch}
+
+Use the rows \((0,0),(0,1),(1,0),(1,1)\) with AND labels
+\((0,0,0,1)\), start at \(w=(0,0)^\top\), \(b=0\), and use \(\eta=1\).
+Each line records the parameters \emph{before} the row is processed.
+
+\begin{center}
+\small
+\begin{tabular}{cccccccc}
+\toprule
+Epoch & \(x\) & \(y\) & \((w_1,w_2)\) & \(b\) & \(z\) & \(\hat y\) & \(e\)\\
+\midrule
+1 & (0,0) & 0 & (0,0) & 0 & 0 & 0 & 0\\
+  & (0,1) & 0 & (0,0) & 0 & 0 & 0 & 0\\
+  & (1,0) & 0 & (0,0) & 0 & 0 & 0 & 0\\
+  & (1,1) & 1 & (0,0) & 0 & 0 & 0 & \(+1\)\\
+\midrule
+2 & (0,0) & 0 & (1,1) & 1 & 1 & 1 & \(-1\)\\
+  & (0,1) & 0 & (1,1) & 0 & 1 & 1 & \(-1\)\\
+  & (1,0) & 0 & (1,0) & \(-1\) & 0 & 0 & 0\\
+  & (1,1) & 1 & (1,0) & \(-1\) & 0 & 0 & \(+1\)\\
+\midrule
+3 & (0,0) & 0 & (2,1) & 0 & 0 & 0 & 0\\
+  & (0,1) & 0 & (2,1) & 0 & 1 & 1 & \(-1\)\\
+  & (1,0) & 0 & (2,0) & \(-1\) & 1 & 1 & \(-1\)\\
+  & (1,1) & 1 & (1,0) & \(-2\) & \(-1\) & 0 & \(+1\)\\
+\midrule
+4 & (0,0) & 0 & (2,1) & \(-1\) & \(-1\) & 0 & 0\\
+  & (0,1) & 0 & (2,1) & \(-1\) & 0 & 0 & 0\\
+  & (1,0) & 0 & (2,1) & \(-1\) & 1 & 1 & \(-1\)\\
+  & (1,1) & 1 & (1,1) & \(-2\) & 0 & 0 & \(+1\)\\
+\midrule
+5 & (0,0) & 0 & (2,2) & \(-1\) & \(-1\) & 0 & 0\\
+  & (0,1) & 0 & (2,2) & \(-1\) & 1 & 1 & \(-1\)\\
+  & (1,0) & 0 & (2,1) & \(-2\) & 0 & 0 & 0\\
+  & (1,1) & 1 & (2,1) & \(-2\) & 1 & 1 & 0\\
+\midrule
+6 & all rows & & (2,1) & \(-2\) & \((-2,-1,0,1)\) & \((0,0,0,1)\) & no errors\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The mistake counts per epoch are \(1,3,3,2,1,0\), for a total of \(10\)
+updates. The final model is \(w=(2,1)^\top\), \(b=-2\). Notice the row
+\((1,0)\) in epoch 6: its score is exactly \(0\), and the strict
+threshold gives it the correct label \(0\). Under a non-strict threshold
+the same parameters would make a mistake there. Code example 4
+reproduces this table.
+
+\subsection*{When does the perceptron stop? The convergence theorem}
+
+Write the labels as signs, \(s=2y-1\in\{-1,+1\}\), and use the bias trick
+so that \(\tilde x\) includes the constant \(1\). Assume two things.
+\begin{itemize}
+\item \emph{Separability with margin.} Some unit vector \(u\) satisfies
+  \(s_i\,u^\top\tilde x_i\ge\gamma>0\) for every row \(i\).
+\item \emph{Bounded inputs.} Every row satisfies
+  \(\lVert\tilde x_i\rVert_2\le R\).
+\end{itemize}
+Then the perceptron started at zero makes at most \((R/\gamma)^2\)
+mistakes in total, however many epochs it runs.
+
+\emph{Proof sketch with \(\eta=1\).} On a mistake, \(e=s\) and
+\(s\,\tilde w^\top\tilde x\le0\). Let \(\tilde w_k\) be the parameters
+after \(k\) mistakes.
+\begin{enumerate}
+\item \emph{Progress toward \(u\).} Each mistake adds \(s\tilde x\), so
+  \(u^\top\tilde w_{k}=u^\top\tilde w_{k-1}+s\,u^\top\tilde x
+  \ge u^\top\tilde w_{k-1}+\gamma\). Hence \(u^\top\tilde w_k\ge k\gamma\).
+\item \emph{Slow growth in length.}
+  \(\lVert\tilde w_k\rVert^2=\lVert\tilde w_{k-1}\rVert^2
+  +2s\,\tilde w_{k-1}^\top\tilde x+\lVert\tilde x\rVert^2
+  \le\lVert\tilde w_{k-1}\rVert^2+R^2\), because the middle term is
+  \(\le0\) on a mistake. Hence \(\lVert\tilde w_k\rVert\le\sqrt k\,R\).
+\item \emph{Combine.} Since \(u\) is a unit vector,
+  \(u^\top\tilde w_k\le\lVert\tilde w_k\rVert\). So
+  \(k\gamma\le\sqrt k\,R\), which rearranges to \(k\le(R/\gamma)^2\).
+\end{enumerate}
+
+\emph{Apply it to AND.} The direction \((2,2,-3)\) gives augmented scores
+\((-3,-1,-1,1)\) on the four rows, so \(s_i\cdot\text{score}\ge1\).
+Normalizing by \(\lVert(2,2,-3)\rVert=\sqrt{17}\) gives
+\(\gamma=1/\sqrt{17}\). The largest augmented row is \((1,1,1)\), so
+\(R=\sqrt3\). The bound is \(3\cdot17=51\) mistakes, and the actual run
+above made \(10\). The bound is a guarantee, not a prediction.
+
+\subsection*{Why a single affine score cannot fit raw XOR}
+
+XOR labels the off-diagonal corners \((1,0)\) and \((0,1)\) as positive.
+The diagonal corners \((0,0)\) and \((1,1)\) are negative.
+If the score \(w_1x_1+w_2x_2+b\) fits all four labels, the two positive
+scores must satisfy \(w_1+b>0\) and \(w_2+b>0\). Adding them yields
+\(w_1+w_2+2b>0\). The negative scores require \(b\leq0\) and
+\(w_1+w_2+b\leq0\), whose sum yields \(w_1+w_2+2b\leq0\).
+This contradiction holds for every choice of \(w,b\) in the original
+two-feature representation. Additional training passes cannot remove it.
+
+\emph{The geometric version.} The score is affine, so its value at the
+midpoint of two points is the average of their scores. Both corner pairs
+share the midpoint \((\tfrac12,\tfrac12)\). Averaging the positive pair
+says its score is \(>0\), and averaging the negative pair says it is
+\(\le0\). No single line can separate two pairs that cross at the same
+center.
+
+\emph{What the algorithm does instead.} Because XOR is not separable, the
+convergence theorem does not apply. Started at zero with \(\eta=1\), the
+perceptron reaches \(w=(-1,0)^\top\), \(b=1\) at the end of epoch 2, and
+returns to exactly those values at the end of every later epoch while
+making \(4\) mistakes per epoch. It cycles forever. Code example 4 checks
+this.
+
+\clearpage
+\section{From a score to a differentiable loss}
+
+The threshold \(\indicator{z>0}\) jumps from \(0\) to \(1\), so its slope
+is zero everywhere except at \(z=0\), where it does not exist. Calculus
+cannot tell us how to nudge \(w\) to improve such a function. The fix is
+to replace the hard decision with a smooth probability.
+
+The sigmoid maps a real score \(z\), also called a \emph{logit}, to a
+probability model for \(y=1\).
+\[
+p=\sigmoid(z)=\frac{1}{1+e^{-z}},\qquad
+\mathbb{P}(Y=y\mid x)=p^y(1-p)^{1-y},\qquad y\in\{0,1\}.
+\]
+
+\subsection*{Properties of the sigmoid}
+\begin{enumerate}
+\item \emph{Range.} Since \(e^{-z}>0\), the denominator exceeds \(1\), so
+  \(0<\sigmoid(z)<1\). Also \(\sigmoid(0)=\tfrac12\), \(\sigmoid(z)\to1\)
+  as \(z\to\infty\), and \(\sigmoid(z)\to0\) as \(z\to-\infty\).
+\item \emph{Symmetry.} Multiply the numerator and denominator by \(e^z\):
+  \[
+  \sigmoid(-z)=\frac{1}{1+e^{z}}=\frac{e^{-z}}{e^{-z}+1}
+             =1-\frac{1}{1+e^{-z}}=1-\sigmoid(z).
+  \]
+\item \emph{Inverse.} Solving \(p=1/(1+e^{-z})\) for \(z\) gives
+  \(e^{-z}=(1-p)/p\), so
+  \[
+  z=\log\frac{p}{1-p}.
+  \]
+  The score is the \emph{log-odds} of label \(1\). Adding \(1\) to \(z\)
+  multiplies the odds \(p/(1-p)\) by \(e\approx2.718\).
+\item \emph{Derivative.} Write \(\sigmoid(z)=(1+e^{-z})^{-1}\) and apply the
+  chain rule:
+  \[
+  \frac{dp}{dz}=-(1+e^{-z})^{-2}\cdot(-e^{-z})
+   =\frac{1}{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}}
+   =p(1-p).
+  \]
+  The slope is largest, \(\tfrac14\), at \(z=0\), and it shrinks toward
+  zero for large \(\lvert z\rvert\).
+\end{enumerate}
+
+\subsection*{Worked example 3a. Evaluate the sigmoid and its slope}
+\begin{enumerate}
+\item At \(z=2\), compute \(e^{-2}\approx0.1353\), so
+  \(p=1/1.1353\approx0.8808\).
+\item The slope is \(p(1-p)\approx0.8808\times0.1192\approx0.1050\).
+\item By symmetry, \(\sigmoid(-2)=1-0.8808=0.1192\) with the same slope.
+\item Go backwards from \(p=0.8\): the odds are \(0.8/0.2=4\), so
+  \(z=\log4\approx1.3863\). Check: \(\sigmoid(\log4)=1/(1+\tfrac14)=0.8\).
+\end{enumerate}
+
+\subsection*{Maximum likelihood}
+
+\begin{keybox}{Principle 3. Choose the parameters that make the observed labels most probable.}
+If rows are independent, the probability of all labels is the product of
+the per-row probabilities. Taking \(-\log\) turns that product into a sum
+of per-row losses and turns ``maximize'' into ``minimize.'' The logarithm
+is increasing, so the best parameters do not change.
+\end{keybox}
+
+The Bernoulli likelihood equals \(p\) when \(y=1\) and \(1-p\) when
+\(y=0\). Maximizing the likelihood is equivalent to minimizing its
+negative natural logarithm, the binary cross-entropy for one row.
+\[
+\ell(z,y)=-\log\bigl(p^y(1-p)^{1-y}\bigr)
+          =-y\log p-(1-y)\log(1-p).
+\]
+Only one term is active on each row. The loss is \(-\log\) of the
+probability the model gave to the \emph{true} label, measured in nats.
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+Probability on the true label & \(0.99\) & \(0.9\) & \(0.5\) & \(0.1\) & \(0.01\)\\
+\midrule
+Loss \(-\log(\cdot)\) & \(0.0101\) & \(0.1054\) & \(0.6931\) & \(2.3026\) & \(4.6052\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+A confident correct answer costs almost nothing. A coin flip costs
+\(\log2\). Each further factor of \(10\) of confidence in the wrong label
+adds another \(\log10\approx2.30\).
+
+\subsection*{Differentiate one row, then average}
+
+With \(\frac{dp}{dz}=p(1-p)\), the chain rule simplifies the loss
+gradient to the probability residual.
+\begin{align*}
+\frac{d\ell}{dz}
+ &= \left(-\frac{y}{p}+\frac{1-y}{1-p}\right)p(1-p)\\
+ &= -y(1-p)+(1-y)p=p-y,\\
+\nabla_w\ell &=(p-y)x, & \frac{\partial \ell}{\partial b}&=p-y .
+\end{align*}
+The last line uses the chain rule once more:
+\(\partial z/\partial w_j=x_j\) and \(\partial z/\partial b=1\).
+For \(L=n^{-1}\sum_i\ell(z_i,y_i)\), let \(r=\boldsymbol p-\boldsymbol y\)
+have shape \((n,)\). The weighted sum of rows is \(X^\top r\).
+\[
+\underbrace{\nabla_w L}_{d}
+  =\frac{\underbrace{X^\top}_{d\times n}\underbrace{r}_{n}}{n},
+\qquad
+\frac{\partial L}{\partial b}=\frac{1}{n}\sum_{i=1}^n r_i .
+\]
+The perceptron responds to label errors. A sigmoid neuron can still have a
+nonzero gradient after it gets the label right, because the loss depends
+on the probability assigned to the true label.
+
+\emph{Compare the two update rules.} A gradient step
+\(w'=w-\eta(p-y)x\) has the same form as the perceptron step
+\(w'=w+\eta(y-\hat y)x\). The hard error \(y-\hat y\in\{-1,0,1\}\) has
+been replaced by the soft error \(y-p\in(-1,1)\), which is large for
+confident mistakes and small for confident correct answers.
+
+\subsection*{Why gradient descent lowers the loss}
+
+\begin{keybox}{Principle 4. The negative gradient is the direction of steepest descent.}
+For a small step \(\Delta w\), the first-order Taylor approximation is
+\(L(w+\Delta w)\approx L(w)+\nabla_wL^\top\Delta w\). Choosing
+\(\Delta w=-\eta\nabla_wL\) gives
+\(L(w')\approx L(w)-\eta\lVert\nabla_wL\rVert_2^2\), which is a decrease
+whenever the gradient is nonzero and \(\eta\) is small enough.
+\end{keybox}
+
+\emph{Convexity.} The second derivative of one row's loss is
+\(\frac{d^2\ell}{dz^2}=\frac{d}{dz}(p-y)=p(1-p)>0\). The Hessian of \(L\)
+with respect to \(w\) is \(n^{-1}X^\top SX\), where \(S\) is diagonal with
+entries \(p_i(1-p_i)\). For any vector \(v\),
+\(v^\top X^\top SXv=\sum_i p_i(1-p_i)(Xv)_i^2\ge0\), so the loss is convex
+in \((w,b)\). Every local minimum is a global minimum, and gradient
+descent cannot get trapped in a bad valley.
+
+\subsection*{Procedure. One batch gradient step}
+\begin{enumerate}
+\item Scores: \(\boldsymbol z=Xw+b\mathbf 1_n\). Shape \((n,)\).
+\item Probabilities: \(\boldsymbol p=\sigmoid(\boldsymbol z)\), elementwise.
+\item Residuals: \(r=\boldsymbol p-\boldsymbol y\).
+\item Gradients: \(\nabla_wL=X^\top r/n\) and \(\partial L/\partial b=\mean(r)\).
+\item Update: \(w'=w-\eta\nabla_wL\) and \(b'=b-\eta\,\partial L/\partial b\).
+\item Check: recompute \(L\) and confirm it went down.
+\end{enumerate}
+
+\subsection*{Worked example 3. Take a batch gradient step}
+
+Use \(X=\begin{bmatrix}1&0\\0&2\end{bmatrix}\),
+\(\boldsymbol{y}=(1,0)^\top\), \(w=(0,0)^\top\), \(b=0\), and
+\(\eta=0.4\). Both scores start at zero, so
+\(\boldsymbol p=(0.5,0.5)^\top\) and \(L=\log 2\approx0.6931\).
+\begin{enumerate}
+\item Form \(r=(0.5-1,0.5-0)^\top=(-0.5,0.5)^\top\).
+\item Compute \(\nabla_w L=\tfrac12(-0.5,1)^\top=(-0.25,0.5)^\top\)
+      and \(\partial L/\partial b=0\).
+\item Subtract \(\eta\nabla_w L\) to get \(w'=(0.1,-0.2)^\top\).
+      The new scores are \(0.1\) and \(-0.4\).
+\item The first label is \(1\), giving
+      \(\log(1+e^{-0.1})\approx0.6444\). The second is \(0\), giving
+      \(\log(1+e^{-0.4})\approx0.5130\). Their mean is about \(0.5787\).
+\end{enumerate}
+\emph{Compare with the Taylor prediction.}
+\(\lVert\nabla_wL\rVert^2=0.25^2+0.5^2=0.3125\), so the predicted decrease
+is \(0.4\times0.3125=0.125\). The actual decrease is
+\(0.6931-0.5787=0.1144\). The approximation is close but not exact,
+because the loss curves.
+
+\subsection*{Worked example 3b. Take the second step}
+\begin{enumerate}
+\item Probabilities at \(\boldsymbol z=(0.1,-0.4)\):
+  \(\boldsymbol p\approx(0.5250,\,0.4013)\).
+\item Residuals: \(r\approx(0.5250-1,\ 0.4013-0)=(-0.4750,\ 0.4013)\).
+\item Gradients: \(X^\top r=(1\cdot(-0.4750),\ 2\cdot0.4013)
+  =(-0.4750,\ 0.8026)\), so \(\nabla_wL\approx(-0.2375,\ 0.4013)\) and
+  \(\partial L/\partial b\approx\tfrac12(-0.4750+0.4013)=-0.0369\).
+  The bias gradient is no longer zero because the residuals no longer
+  cancel.
+\item Update: \(w''\approx(0.1+0.0950,\ -0.2-0.1605)=(0.1950,\ -0.3605)\)
+  and \(b''\approx0+0.0147=0.0147\).
+\item New scores: \(\boldsymbol z\approx(0.2097,\ -0.7063)\), and the
+  loss falls to about \(0.4974\).
+\end{enumerate}
+Continuing gives a loss of about \(0.4362\) after the third step. Each
+decrease is smaller than the last, because the residuals and therefore
+the gradients shrink as the model improves.
+
+\clearpage
+\section{Numerical computation in NumPy}
+
+Computers store real numbers in 64-bit floating point. The largest finite
+value is about \(1.8\times10^{308}\), so \texttt{np.exp(709.)} is about
+\(8.2\times10^{307}\) while \texttt{np.exp(710.)} overflows to
+\texttt{inf}. Only about 16 significant digits are kept, so
+\(1+10^{-17}\) rounds to exactly \(1\). In practice, \texttt{1/(1+np.exp(-z))}
+already returns exactly \texttt{1.0} at \(z=37\).
+
+Computing \(\log p\) or \(\log(1-p)\) can fail after rounding makes
+\(p\) exactly zero or one. Derive safer forms step by step.
+\begin{enumerate}
+\item Multiply the sigmoid by \(e^z/e^z\): \(p=\dfrac{e^z}{1+e^z}\) and
+  \(1-p=\dfrac{1}{1+e^z}\).
+\item Take logarithms: \(\log p=z-\log(1+e^z)\) and
+  \(\log(1-p)=-\log(1+e^z)\).
+\item Substitute into \(\ell=-y\log p-(1-y)\log(1-p)\) and collect terms:
+  \(\ell=-yz+y\log(1+e^z)+(1-y)\log(1+e^z)\).
+\end{enumerate}
+This gives
+\[
+\ell(z,y)=\underbrace{\log(1+e^z)}_{\softplus(z)}-yz .
+\]
+For binary \(y\), write this as \(\softplus((1-2y)z)\) to avoid subtracting
+two nearly equal large values when \(y=1\) and \(z\) is large and positive.
+To verify the \(y=1\) case,
+\(\log(1+e^z)-z=\log\bigl(e^{-z}(1+e^z)\bigr)=\log(1+e^{-z})=\softplus(-z)\).
+Use \texttt{np.logaddexp(0, t)} to compute \(\softplus(t)\) stably.
+For example, at \(z=-1000\) and \(y=1\) the loss is approximately
+\(1000\) nats. The negative log-likelihood stays usable even if the
+computed probability underflows to zero.
+
+\begin{keybox}{Principle 5. Rearrange formulas so that large numbers never reach \texttt{exp} or \(\log\) of zero.}
+\texttt{np.logaddexp(a, b)} computes \(\log(e^a+e^b)\) by factoring out
+the larger argument \(m=\max(a,b)\):
+\(\log(e^a+e^b)=m+\log\bigl(1+e^{-\lvert a-b\rvert}\bigr)\).
+The exponent is never positive, so nothing overflows. With \(a=0\) this is
+a stable softplus. The probability itself can be computed stably as
+\(p=\exp(-\softplus(-z))\), which is what Code example 2 does.
+\end{keybox}
+
+\subsection*{Worked example 4. Naive versus stable loss at \(z=1000\), \(y=0\)}
+\begin{enumerate}
+\item Naive route: \(e^{-1000}\) underflows to \(0\), so \(p=1/(1+0)=1.0\)
+  exactly. Then \(\log(1-p)=\log0=-\infty\), and the loss is
+  \(+\infty\).
+\item Stable route: \((1-2y)z=1000\), and
+  \(\softplus(1000)=1000+\log(1+e^{-1000})=1000+\log1=1000\).
+\item Interpretation: the true loss is \(1000+\log(1+e^{-1000})\), which
+  is \(1000\) to every printed digit. The naive route lost a finite,
+  meaningful number and replaced it with infinity.
+\end{enumerate}
+
+\subsection*{Code example 1. Compute and threshold a batch of scores}
+
+\begin{lstlisting}
+import numpy as np
+
+X = np.array([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
+w = np.array([-2., -2.])
+scores = X @ w + 3.0
+assert scores.shape == (4,)
+assert scores.tolist() == [3., 1., 1., -1.]
+assert (scores > 0).astype(int).tolist() == [1, 1, 1, 0]
+\end{lstlisting}
+
+\subsection*{Code example 2. Check the batch gradient}
+
+For \(\delta>0\), perturb \(w_1\) by \(\pm\delta\), hold everything else
+fixed, and compare the centered finite difference with the derivative.
+The two loss evaluations test the direction and scale of one coordinate
+in the analytic gradient.
+\begin{lstlisting}
+import numpy as np
+
+X = np.array([[1., 0.], [0., 2.]])
+y = np.array([1., 0.])
+w = np.zeros(2)
+b = 0.0
+
+def batch_loss(weights):
+    scores = X @ weights + b
+    return np.logaddexp(0., (1. - 2. * y) * scores).mean()
+
+scores = X @ w + b
+p = np.exp(-np.logaddexp(0., -scores))
+grad_w = X.T @ (p - y) / len(y)
+grad_b = (p - y).mean()
+step = np.array([1e-4, 0.])
+difference = (batch_loss(w + step) - batch_loss(w - step)) / (2 * step[0])
+assert np.allclose(grad_w, [-0.25, 0.5])
+assert np.isclose(difference, grad_w[0], rtol=0, atol=1e-8)
+assert grad_b == 0.0
+\end{lstlisting}
+
+\subsection*{Code example 3. See the naive loss fail}
+
+\begin{lstlisting}
+import numpy as np
+
+z, y = 1000.0, 0.0
+with np.errstate(over="ignore", divide="ignore"):
+    p_naive = 1.0 / (1.0 + np.exp(-z))
+    loss_naive = -y * np.log(p_naive) - (1 - y) * np.log(1 - p_naive)
+loss_stable = np.logaddexp(0.0, (1 - 2 * y) * z)
+assert p_naive == 1.0
+assert np.isinf(loss_naive)
+assert loss_stable == 1000.0
+
+assert 1.0 / (1.0 + np.exp(-37.0)) == 1.0   # rounding already hits 1.0
+with np.errstate(over="ignore"):
+    assert np.isinf(np.exp(710.0)) and np.isfinite(np.exp(709.0))
+\end{lstlisting}
+
+\subsection*{Code example 4. Train the perceptron on AND, then try XOR}
+
+\begin{lstlisting}
+import numpy as np
+
+X = np.array([[0., 0.], [0., 1.], [1., 0.], [1., 1.]])
+
+def train_perceptron(X, y, eta=1.0, epochs=10):
+    w, b = np.zeros(X.shape[1]), 0.0
+    history = []                      # (mistakes, w, b) after each epoch
+    for _ in range(epochs):
+        mistakes = 0
+        for x, target in zip(X, y):
+            e = target - int(w @ x + b > 0)
+            w, b = w + eta * e * x, b + eta * e
+            mistakes += abs(e)
+        history.append((mistakes, w.copy(), b))
+        if mistakes == 0:
+            break
+    return w, b, history
+
+w, b, hist = train_perceptron(X, np.array([0., 0., 0., 1.]))
+assert [m for m, _, _ in hist] == [1, 3, 3, 2, 1, 0]
+assert w.tolist() == [2., 1.] and b == -2.0
+assert ((X @ w + b) > 0).astype(int).tolist() == [0, 0, 0, 1]
+
+# A different learning rate scales the parameters but not the labels.
+w5, b5, hist5 = train_perceptron(X, np.array([0., 0., 0., 1.]), eta=0.5)
+assert np.allclose(w5, 0.5 * w) and b5 == 0.5 * b
+assert [m for m, _, _ in hist5] == [m for m, _, _ in hist]
+
+# XOR never converges: the epoch-end parameters repeat.
+w, b, hist = train_perceptron(X, np.array([0., 1., 1., 0.]), epochs=6)
+assert [m for m, _, _ in hist] == [2, 3, 4, 4, 4, 4]
+for m, w_end, b_end in hist[1:]:
+    assert w_end.tolist() == [-1., 0.] and b_end == 1.0
+\end{lstlisting}
+
+\subsection*{Code example 5. Run gradient descent and watch the loss}
+
+\begin{lstlisting}
+import numpy as np
+
+X = np.array([[1., 0.], [0., 2.]])
+y = np.array([1., 0.])
+w, b, eta = np.zeros(2), 0.0, 0.4
+
+losses = []
+for step in range(4):
+    z = X @ w + b
+    losses.append(np.logaddexp(0., (1. - 2. * y) * z).mean())
+    p = np.exp(-np.logaddexp(0., -z))   # stable sigmoid
+    r = p - y
+    w, b = w - eta * X.T @ r / len(y), b - eta * r.mean()
+
+assert np.allclose(losses, [0.6931, 0.5787, 0.4974, 0.4362], atol=1e-4)
+assert all(a > c for a, c in zip(losses, losses[1:]))   # always decreasing
+\end{lstlisting}
+
+\clearpage
+\section{Practice problems}
+
+Try the problems before turning to the solutions. Use the strict positive
+threshold throughout. Write dimensions alongside your matrix equations.
+
+\begin{enumerate}
+\item \textbf{Multiple choice.} \(X\) has shape \((8,3)\) and \(w\)
+  has shape \((3,)\). What does \(Xw\) return?\\
+  \textbf{A.} Three feature scores \quad
+  \textbf{B.} Eight observation scores\\
+  \textbf{C.} An \(8\times 3\) array \quad
+  \textbf{D.} One scalar
+
+\item \textbf{Multiple choice.} Let \(w\ne0\). Which change leaves every
+  threshold label unchanged while changing sigmoid probabilities at
+  nonzero logits?\\
+  \textbf{A.} Double \(w\) and \(b\) \quad
+  \textbf{B.} Negate both \(w\) and \(b\)\\
+  \textbf{C.} Add \(1\) to \(b\) \quad
+  \textbf{D.} Change the learning rate with \(w,b\) fixed
+
+\item \textbf{Batched scores and ties.} For
+  \(X=\begin{bmatrix}1&2\\2&0\\0&1\end{bmatrix}\),
+  \(w=(2,-1)^\top\), and \(b=0\), compute every score and label.
+  How does the label vector change if \(b\) becomes \(0.1\)?
+  Confirm the first result in NumPy.
+
+\item \textbf{Two sequential updates.} Start at \(w=(0,0)^\top\),
+  \(b=0\), and use \(\eta=0.5\). Process, in order,
+  \(x=(2,1)^\top\) with \(y=1\), then \(x=(0,2)^\top\) with \(y=0\).
+  Record \(z,\hat y,e,w',b'\) at each step. Re-score both rows with
+  the final parameters.
+
+\item \textbf{Design a logic gate.} With \(w=(2,2)^\top\), find the full
+  interval of biases that implements AND for binary inputs. Which
+  endpoint is included under the tie convention?
+
+\item \textbf{Change the representation.} Sketch or prove why raw XOR
+  fails. Add the feature \(x_1x_2\). Find an affine score with positive
+  values on the two positive XOR rows and strictly negative values on
+  the two negative rows. List all four scores.
+
+\item \textbf{Loss and gradients.} With scores
+  \(z_1=\log3\), \(z_2=-\log3\) and labels \(y_1=0\), \(y_2=1\),
+  compute both probabilities, their mean loss, and the two residuals.
+  If the rows of \(X\) are \((1,1)\) and \((0,2)\), find
+  \(\nabla_w L\) and \(\partial L/\partial b\).
+
+\item \textbf{Numerical stability.} For \(z=1000,y=0\) and
+  \(z=-1000,y=1\), predict both losses and score derivatives.
+  Then use \texttt{np.logaddexp} to check the losses. Explain why
+  threshold accuracy alone misses the confidence of each mistake.
+
+\item \textbf{Geometry of the boundary.} Let \(w=(3,4)^\top\) and
+  \(b=-5\). Find the signed distance from \(x=(2,1)^\top\) to the decision
+  boundary, and find the point on the boundary closest to \(x\).
+
+\item \textbf{Log-odds and slopes.} A sigmoid neuron outputs \(p=0.9\) on
+  some row. Find the logit \(z\), the slope \(dp/dz\), and the loss if the
+  true label is \(1\) and if it is \(0\).
+\end{enumerate}
+
+\clearpage
+\section{Worked solutions}
+
+\begin{enumerate}
+\item \textbf{B.} Each row contributes a dot product and therefore a
+  single score. A counts features, C leaves the feature axis
+  uncontracted, and D describes a single row score.
+  \emph{Shape check:} \((8\times3)(3)\to(8)\).
+
+\item \textbf{A.} Doubling both parameters gives \(z'=2z\), which
+  preserves sign and ties. Strict monotonicity gives
+  \(\sigmoid(2z)\ne\sigmoid(z)\) for \(z\ne0\). B reverses nonzero signs.
+  C shifts the boundary. D leaves the score and probabilities fixed.
+  \emph{Example:} at \(z=1\), \(\sigmoid(1)\approx0.7311\) but
+  \(\sigmoid(2)\approx0.8808\), while both labels are \(1\).
+
+\item \emph{Step 1, score each row.} Row 1: \(2(1)+(-1)(2)=0\).
+  Row 2: \(2(2)+(-1)(0)=4\). Row 3: \(2(0)+(-1)(1)=-1\).
+  The scores are \((0,4,-1)^\top\).
+  \emph{Step 2, threshold.} Only \(4\) is strictly positive, so
+  \(\hat{\boldsymbol y}=(0,1,0)^\top\). The first row is a tie and gets
+  label \(0\).
+  \emph{Step 3, change the bias.} Adding \(0.1\) gives
+  \((0.1,4.1,-0.9)^\top\) and labels \((1,1,0)^\top\). Only the tied row
+  changes.
+  In NumPy, \texttt{(X @ w > 0).astype(int)} checks the first set of labels.
+
+\item \emph{Step 1.} With \(x=(2,1)\): \(z=0\), so \(\hat y=0\) and
+  \(e=1-0=1\). Update \(w'=(0,0)+0.5(2,1)=(1,0.5)^\top\) and
+  \(b'=0+0.5=0.5\).
+  \emph{Step 2.} With \(x=(0,2)\): the row scores \(1(0)+0.5(2)+0.5=1.5\),
+  so \(\hat y=1\) and \(e=0-1=-1\). Update
+  \(w''=(1,0.5)-0.5(0,2)=(1,-0.5)^\top\) and \(b''=0.5-0.5=0\).
+  \emph{Step 3, re-score.} The final scores are \(2(1)+1(-0.5)=1.5\) and
+  \(0(1)+2(-0.5)=-1\), giving labels \(1\) and \(0\). Both rows are now
+  correct.
+
+\item \emph{Step 1, write one inequality per row.} AND requires
+  \(b\leq0\) on \((0,0)\), \(2+b\leq0\) on \((0,1)\) and \((1,0)\), and
+  \(4+b>0\) on \((1,1)\).
+  \emph{Step 2, intersect.} The binding constraints are \(b\le-2\) and
+  \(b>-4\), which give \(-4<b\leq-2\).
+  \emph{Step 3, check the endpoints.}
+  At \(b=-2\) the single-active-feature rows tie at
+  zero and get label \(0\), which is correct. At \(b=-4\) the intended
+  positive row ties and incorrectly gets label \(0\).
+
+\item \emph{Why raw XOR fails.} The midpoints of both corner pairs
+  coincide at \((\tfrac12,\tfrac12)\). Its affine score would be positive
+  by averaging the positive pair and nonpositive by averaging the
+  negative pair.
+  \emph{A working score.} With the product feature, use
+  \(z=x_1+x_2-2x_1x_2-\tfrac12\).
+  \emph{Check every row.}
+  The scores in row order \((0,0),(0,1),(1,0),(1,1)\) are
+  \(0+0-0-\tfrac12\), \(0+1-0-\tfrac12\), \(1+0-0-\tfrac12\), and
+  \(1+1-2-\tfrac12\), which is
+  \((-\tfrac12,\tfrac12,\tfrac12,-\tfrac12)\).
+  In the three-feature space \((x_1,x_2,x_1x_2)\) the four points are
+  separable, so the convergence theorem would now apply.
+
+\item \emph{Step 1, probabilities.}
+  \(\sigmoid(\log3)=1/(1+\tfrac13)=3/4\) and, by symmetry,
+  \(\sigmoid(-\log3)=1/4\).
+  \emph{Step 2, losses.} Row 1 has \(y=0\), so it uses \(1-p=1/4\). Row 2
+  has \(y=1\), so it uses \(p=1/4\). Each observation
+  assigns probability \(1/4\) to its true label, so both losses and
+  their mean are \(\log4\approx1.3863\).
+  \emph{Step 3, residuals.} \(r_1=\tfrac34-0=\tfrac34\) and
+  \(r_2=\tfrac14-1=-\tfrac34\).
+  \emph{Step 4, gradients.}
+  \[
+  \nabla_w L = \tfrac12\bigl(\tfrac34(1,1)^\top
+                             -\tfrac34(0,2)^\top\bigr)
+              = (\tfrac38,-\tfrac38)^\top,\qquad
+  \frac{\partial L}{\partial b}=0 .
+  \]
+
+\item In both cases \((1-2y)z=1000\), giving
+  \(\softplus(1000)\approx1000\). The residuals \(p-y\) are
+  approximately \(+1\) and \(-1\), respectively, and these are the score
+  derivatives \(d\ell/dz\).
+  \texttt{np.logaddexp(0., 1000.)} gives \texttt{1000.0} in ordinary
+  double precision. Each predicts the wrong label. The loss
+  distinguishes these very confident errors from errors close to the
+  decision boundary. A row at \(z=0.1\) with \(y=0\) is also wrong, but
+  its loss is only \(\softplus(0.1)\approx0.7444\).
+
+\item \emph{Step 1, score.} \(z=3(2)+4(1)-5=5\).
+  \emph{Step 2, norm.} \(\lVert w\rVert_2=\sqrt{9+16}=5\).
+  \emph{Step 3, distance.} \(z/\lVert w\rVert_2=5/5=1\), on the positive
+  side.
+  \emph{Step 4, closest point.} Move from \(x\) against the unit normal by
+  that distance:
+  \(x-\frac{z}{\lVert w\rVert_2^2}w=(2,1)-\tfrac{5}{25}(3,4)
+  =(1.4,\,0.2)\).
+  \emph{Check.} \(3(1.4)+4(0.2)-5=4.2+0.8-5=0\), so the point lies on the
+  boundary.
+
+\item \emph{Step 1, logit.} \(z=\log\frac{0.9}{0.1}=\log9\approx2.1972\).
+  \emph{Step 2, slope.} \(p(1-p)=0.9\times0.1=0.09\).
+  \emph{Step 3, losses.} If \(y=1\), \(\ell=-\log0.9\approx0.1054\). If
+  \(y=0\), \(\ell=-\log0.1\approx2.3026\). The wrong-label loss is about
+  \(22\) times larger.
+\end{enumerate}
+
+\medskip
+\small
+\textbf{Companion reading.} Michael Nielsen,
+\href{http://neuralnetworksanddeeplearning.com/chap1.html}
+{\emph{Neural Networks and Deep Learning}, Chapter 1},
+sections on perceptrons and sigmoid neurons. The numerical examples
+here are synthetic teaching cases.
+
+\end{document}

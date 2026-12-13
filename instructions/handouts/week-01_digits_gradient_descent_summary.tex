@@ -1,0 +1,817 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx}
+\usepackage{xcolor,tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+
+\definecolor{inkblue}{HTML}{17475C}
+\definecolor{positive}{HTML}{B84E24}
+\definecolor{notebg}{HTML}{F7F3EE}
+\newcommand{\Real}{\mathbb{R}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\raggedbottom
+
+% A shaded box for key principles (same as the week 1 perceptron handout).
+\newenvironment{keybox}[1]
+  {\par\smallskip\noindent
+   \begin{lrbox}{0}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+   \textbf{\textcolor{inkblue}{#1}}\par\smallskip}
+  {\end{minipage}\end{lrbox}%
+   \fcolorbox{black!15}{notebg}{\usebox{0}}\par\smallskip}
+
+\tikzset{
+  neuron/.style={circle,draw=inkblue,thick,fill=white,minimum size=9pt,inner sep=0pt},
+  inneuron/.style={neuron,fill=positive!20,draw=positive},
+  outneuron/.style={neuron,fill=inkblue!20},
+}
+
+\begin{document}
+
+{\small\bfseries\textcolor{inkblue}{AI RESEARCH \& ENGINEERING \hfill WEEK 1 \(\cdot\) READING NOTES, PART 2}}
+\par\vspace{0.45em}
+{\LARGE\bfseries A digit classifier and gradient descent}
+\par\vspace{0.3em}
+
+A summary of two sections from Chapter~1 of Michael Nielsen's
+\href{http://neuralnetworksanddeeplearning.com/chap1.html}{\emph{Neural
+Networks and Deep Learning}}: ``A simple network to classify handwritten
+digits'' and ``Learning with gradient descent''. It picks up where the
+previous notes stopped, with the book committing to feedforward networks.
+Equation numbers in brackets, such as (6), match the book.
+
+\begin{keybox}{The two sections in five sentences}
+Reading handwriting splits into \emph{segmentation} (cutting an image into
+single digits) and \emph{classification} (naming each digit); the book
+tackles classification. The classifier is a three-layer network with 784
+inputs, a hidden layer of \(n\) neurons, and 10 outputs, one per digit.
+Learning means choosing weights and biases that make a smooth
+\emph{quadratic cost} small on the MNIST training images. \emph{Gradient
+descent} does this by repeatedly stepping opposite the gradient of the cost.
+\emph{Stochastic} gradient descent makes each step cheap by estimating the
+gradient from a small random \emph{mini-batch}.
+\end{keybox}
+
+\section{A simple network to classify handwritten digits}
+
+\subsection*{Two sub-problems}
+\begin{enumerate}
+\item \textbf{Segmentation:} break an image of many digits (for example a
+  handwritten ``504192'') into six images of one digit each. Humans do this
+  effortlessly; it is hard for a program.
+\item \textbf{Classification:} recognise that each single image is, say, a 5.
+\end{enumerate}
+The book focuses on classification, because segmentation becomes fairly easy
+once you have a good classifier. One approach: try many possible
+segmentations and score each with the classifier. A segmentation scores
+highly if the classifier is confident on every piece. If the classifier
+struggles on some piece, the cut was probably made in the wrong place.
+
+\subsection*{The three-layer network}
+
+\begin{center}
+\begin{tikzpicture}
+  \foreach \i in {1,...,4} \node[inneuron] (a\i) at (0,{0.5*(5.5-\i)}) {};
+  \node at (0,0.1) {\(\vdots\)};
+  \foreach \i in {5,...,8} \node[inneuron] (a\i) at (0,{0.5*(3.5-\i)}) {};
+  \foreach \i in {1,...,15} \node[neuron] (b\i) at (3,{0.32*(8-\i)}) {};
+  \foreach \i in {1,...,10} \node[outneuron] (c\i) at (6,{0.45*(5.5-\i)}) {};
+  \foreach \i in {1,...,8} \foreach \j in {1,...,15} \draw[black!18] (a\i) -- (b\j);
+  \foreach \i in {1,...,15} \foreach \j in {1,...,10} \draw[black!18] (b\i) -- (c\j);
+  \foreach \i in {1,...,8} \node[inneuron] at (a\i) {};
+  \foreach \i in {1,...,15} \node[neuron] at (b\i) {};
+  \foreach \i [evaluate=\i as \d using int(\i-1)] in {1,...,10}
+    {\node[outneuron] at (c\i) {}; \node[right,font=\scriptsize] at (6.15,{0.45*(5.5-\i)}) {\d};}
+  \node[font=\small,align=center] at (0,-3.05) {input layer\\(784 neurons)};
+  \node[font=\small,align=center] at (3,-3.05) {hidden layer\\(\(n=15\) shown)};
+  \node[font=\small,align=center] at (6,-3.05) {output layer\\(10 neurons)};
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Layer & What it does\\
+\midrule
+Input & One neuron per pixel of a \(28\times28\) image, so
+  \(28\times28=784\) inputs. Pixels are greyscale: \(0.0\) is white,
+  \(1.0\) is black, and values in between are shades of grey.\\
+Hidden & \(n\) neurons. The book experiments with different \(n\); the
+  diagram shows \(n=15\).\\
+Output & 10 neurons, numbered \(0\) to \(9\). The network's guess is the
+  neuron with the highest activation: if neuron 6 is highest, the guess is 6.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Why 10 outputs and not 4?}
+
+Four binary outputs would be enough in principle, since \(2^4=16>10\). But
+when both designs are tried, the 10-output network learns to recognise
+digits better. The justification is \emph{empirical}, but there is a useful
+heuristic for why.
+
+Imagine each hidden neuron detects one part of a shape. For a 0, one hidden
+neuron might detect the top-left arc, another the top-right arc, and so on,
+each by weighting heavily the pixels that overlap its part. If all four
+fire, the output neuron for ``0'' can conclude the digit is a 0. That is
+easy for a 10-output design, where each output is a whole digit.
+With 4 outputs, the first output neuron would have to decide the
+\emph{most significant bit} of the digit, and there is no natural link
+between simple component shapes and that bit.
+
+\begin{keybox}{Heuristic, not law.}
+Nothing forces the hidden neurons to detect component shapes, and a clever
+learning algorithm might make 4 outputs work. Still, thinking of layers as
+building up evidence from simple parts is a good guide when designing
+architectures.
+\end{keybox}
+
+\textbf{Exercise (from the book).} Add a fourth layer that converts the 10
+outputs into a 4-bit binary representation of the digit. Find weights and
+biases for this new layer, assuming the correct old output has activation at
+least \(0.99\) and the incorrect ones less than \(0.01\).
+
+\section{Learning with gradient descent}
+
+\subsection*{The data: MNIST}
+
+MNIST is a modified subset of two data sets collected by NIST, the United
+States National Institute of Standards and Technology.
+\begin{itemize}
+\item \textbf{Training set:} 60,000 greyscale \(28\times28\) images,
+  handwritten by 250 people, half US Census Bureau employees and half high
+  school students.
+\item \textbf{Test set:} 10,000 images from a \emph{different} group of
+  people (again split between the two groups). Testing on writers the
+  network never saw gives confidence it generalises.
+\end{itemize}
+
+\subsection*{Notation}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Symbol & Shape & Meaning\\
+\midrule
+\(x\) & 784-dim vector & a training input; one entry per pixel's grey value\\
+\(y(x)\) & 10-dim vector & desired output; for a 6, \(y(x)=(0,0,0,0,0,0,1,0,0,0)^\top\)\\
+\(a\) & 10-dim vector & the network's actual output for input \(x\)\\
+\(w,\ b\) & & all the weights, all the biases\\
+\(n\) & scalar & number of training inputs\\
+\(\eta\) & scalar \(>0\) & learning rate\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{The cost function}
+
+To measure how well the network's output \(a\) matches \(y(x)\), define the
+\textbf{quadratic cost} (also called \emph{mean squared error}, or MSE):
+\[
+C(w,b)=\frac{1}{2n}\sum_x \lVert y(x)-a\rVert^2 . \tag{6}
+\]
+Here \(\lVert v\rVert\) is the length of a vector and \(a\) depends on
+\(x\), \(w\) and \(b\). Every term is non-negative, so \(C\ge 0\), and
+\(C\approx 0\) exactly when \(a\approx y(x)\) for all training inputs. The
+goal of training is to find weights and biases that make \(C(w,b)\) as small
+as possible. (A cost function is also called a \emph{loss} or
+\emph{objective} function.)
+
+\begin{keybox}{Why minimise a cost instead of counting correct answers?}
+The number of correctly classified images is not a \emph{smooth} function of
+the weights and biases: most small changes leave it unchanged, which gives
+no hint about which way to move. A smooth cost changes a little with every
+small change in \(w\) and \(b\), so we can tell which small changes improve
+it. Accuracy is checked afterwards. The quadratic cost is not the only
+possible choice, and the book revisits it later, but it is ideal for
+learning the basics.
+\end{keybox}
+
+\subsection*{Understanding the cost function, with examples}
+
+\textbf{Read the formula from the inside out.} For one training image
+\(x\):
+\begin{enumerate}
+\item \(y(x)-a\) is the \emph{error vector}: for each of the 10 output
+  neurons, how far its output is from the target.
+\item \(\lVert y(x)-a\rVert^2\) squares each of the 10 errors and adds
+  them up, so every error counts as a positive amount.
+\item Halving gives the cost for this one image,
+  \(C_x=\tfrac12\lVert y(x)-a\rVert^2\).
+\item \(C\) is the average of \(C_x\) over all \(n\) training images,
+  \(C=\frac1n\sum_x C_x\), which is the same as (6).
+\end{enumerate}
+
+\subsection*{Worked example A. Three networks score one image of a 6}
+
+The target for an image of a 6 is \(y(x)=(0,0,0,0,0,0,1,0,0,0)^\top\).
+Suppose three different networks (three different settings of \(w\) and
+\(b\)) give these outputs:
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l*{10}{c}cc}
+\toprule
+Output neuron & 0&1&2&3&4&5&\textbf{6}&7&8&9 & guess & \(C_x\)\\
+\midrule
+Target \(y(x)\) & 0&0&0&0&0&0&\textbf{1}&0&0&0 & & \\
+\midrule
+Network 1 (good)    & .02&.01&.03&.01&.02&.05&\textbf{.90}&.01&.03&.02 & 6 \(\checkmark\) & 0.008\\
+Network 2 (unsure)  & .10&.10&.10&.10&.10&.10&\textbf{.50}&.10&.40&.10 & 6 \(\checkmark\) & 0.245\\
+Network 3 (wrong)   & 0&0&0&0&0&0&\textbf{.05}&0&.95&0 & 8 \(\times\) & 0.903\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Working for network 2: the eight neurons at 0.1 each contribute
+\(0.1^2=0.01\), giving \(0.08\). Neuron 6 is off by \(0.5\), giving
+\(0.25\). Neuron 8 is off by \(0.4\), giving \(0.16\). The total is
+\(0.08+0.25+0.16=0.49\), and halving gives \(C_x=0.245\). Network 3 is off
+by \(0.95\) on two neurons: \(\tfrac12(0.9025+0.9025)=0.903\).
+
+\begin{keybox}{What the example shows about the cost.}
+\begin{itemize}
+\item \textbf{Cost tracks how wrong the network is.} The good network costs
+  almost nothing. The confidently wrong network costs over 100 times more.
+\item \textbf{Cost sees what accuracy misses.} Networks 1 and 2 both guess
+  ``6'', so accuracy scores them the same. The cost shows that network 2 is
+  barely right (0.5 against 0.4) and should still improve.
+\item \textbf{Every neuron counts.} Wrongly firing neurons (such as neuron
+  8) are penalised, not just a weak correct neuron.
+\end{itemize}
+\end{keybox}
+
+\subsection*{Why square the errors? The cost of one output neuron}
+
+For one output neuron with target \(y\) and output \(a\), the cost is
+\(\tfrac12(y-a)^2\). Here it is for both possible targets:
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=8.6cm,height=5.0cm,xmin=0,xmax=1,ymin=0,ymax=0.55,
+  axis lines=left,xlabel={neuron output \(a\)},ylabel={\(\tfrac12(y-a)^2\)},
+  legend style={font=\scriptsize,draw=none,at={(0.5,0.98)},anchor=north},
+  tick label style={font=\scriptsize},label style={font=\small},
+  xtick={0,0.25,0.5,0.75,1},ytick={0,0.125,0.25,0.5}]
+  \addplot[inkblue,very thick,domain=0:1,samples=60] {0.5*(1-x)^2};
+  \addlegendentry{target \(y=1\)}
+  \addplot[positive,very thick,domain=0:1,samples=60] {0.5*x^2};
+  \addlegendentry{target \(y=0\)}
+  \addplot[black!40,dashed] coordinates {(0.5,0) (0.5,0.125)};
+  \addplot[only marks,mark=*,mark size=1.6pt,black!60] coordinates {(0.5,0.125)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item The cost is 0 only when the output equals its target, and it rises
+  smoothly either side, so there is always a slope to follow downhill.
+\item Squaring punishes big errors far more than small ones: an error of
+  0.2 costs 0.02, but an error of 0.8 costs 0.32, which is 16 times as much.
+  The network is pushed hardest to fix its worst mistakes.
+\item The \(\tfrac12\) is only for convenience. The derivative of
+  \(\tfrac12(y-a)^2\) with respect to \(a\) is simply \(a-y\), the error
+  itself.
+\item The \(\frac1n\) makes \(C\) an average, so it doesn't grow just
+  because the training set is bigger.
+\end{itemize}
+
+\subsection*{Worked example B. Smooth cost versus jumpy accuracy}
+
+To see why training minimises the cost and not the error count directly,
+take a tiny problem with one sigmoid neuron, \(a=\sigma(wx+b)\), and six
+training points on a line. The three negative inputs have label 0 and the
+three positive ones have label 1:
+\[
+x=(-2,\,-1.2,\,-0.5,\;0.4,\,1.0,\,1.8),\qquad y=(0,0,0,\;1,1,1).
+\]
+Fix \(w=2\) and vary only the bias \(b\). A point counts as correctly
+classified when \(a\ge0.5\) matches its label.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=8cm,height=4.8cm,xmin=-5,xmax=5,ymin=0,ymax=0.32,
+  axis y line*=left,axis x line*=bottom,xlabel={bias \(b\) (with \(w=2\))},
+  ylabel={\textcolor{inkblue}{cost \(C\)}},tick label style={font=\scriptsize},label style={font=\small}]
+  \addplot[inkblue,very thick,domain=-5:5,samples=200]
+   {( (1/(1+exp(-(-4+x))))^2 + (1/(1+exp(-(-2.4+x))))^2 + (1/(1+exp(-(-1+x))))^2
+     + (1-1/(1+exp(-(0.8+x))))^2 + (1-1/(1+exp(-(2+x))))^2 + (1-1/(1+exp(-(3.6+x))))^2 )/12};
+\end{axis}
+\begin{axis}[width=8cm,height=4.8cm,xmin=-5,xmax=5,ymin=0,ymax=1.08,
+  axis y line*=right,axis x line=none,ylabel={\textcolor{positive}{accuracy}},
+  ytick={0,0.5,1},yticklabels={0\%,50\%,100\%},tick label style={font=\scriptsize},label style={font=\small}]
+  \addplot[positive,very thick,const plot] coordinates
+   {(-5,0.5) (-3.6,0.6667) (-2,0.8333) (-0.8,1) (1,0.8333) (2.4,0.6667) (4,0.5) (5,0.5)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Accuracy} (orange) is a staircase. Between the jumps it is
+  perfectly flat, so a small change in \(b\) usually changes nothing and
+  gives no hint which way to go. At the jumps it changes suddenly.
+\item \textbf{Cost} (blue) is a smooth curve with a single valley. From any
+  starting \(b\) its slope tells you which way is downhill, which is exactly
+  what gradient descent needs. Its lowest point, near \(b\approx0.1\), sits
+  inside the range where accuracy is 100\%.
+\item The cost keeps improving even when accuracy has stopped changing,
+  by making the network more confident and centring the boundary between
+  the two groups. That margin helps on new data.
+\end{itemize}
+
+\subsection*{The cost as a landscape}
+
+With both \(w\) and \(b\) free, the cost of the same six points is a
+surface over the \((w,b)\) plane. Training means finding a low point on it.
+This is the ``valley'' that gradient descent rolls down in the next section.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=9.5cm,height=6.6cm,view={-35}{35},
+  xlabel={\(w\)},ylabel={\(b\)},zlabel={\(C\)},
+  xmin=-2,xmax=6,ymin=-4,ymax=4,zmin=0,
+  tick label style={font=\scriptsize},label style={font=\small},
+  colormap={ink}{color=(inkblue!80) color=(inkblue!25) color=(notebg) color=(positive!60)}]
+  \addplot3[surf,shader=faceted interp,faceted color=black!25,samples=26,domain=-2:6,y domain=-4:4]
+   {( (1/(1+exp(-(-2*x+y))))^2 + (1/(1+exp(-(-1.2*x+y))))^2 + (1/(1+exp(-(-0.5*x+y))))^2
+     + (1-1/(1+exp(-(0.4*x+y))))^2 + (1-1/(1+exp(-(1.0*x+y))))^2 + (1-1/(1+exp(-(1.8*x+y))))^2 )/12};
+\end{axis}
+\end{tikzpicture}\\
+{\footnotesize High cost (orange) where \(w<0\): the neuron has the two
+groups backwards. Low cost (blue) for large positive \(w\) with \(b\) near 0.}
+\end{center}
+
+\textbf{Real networks.} The digit network has about \(784\times n+n\times
+10\) weights plus biases, so its cost is a landscape in thousands of
+dimensions. It can't be drawn, but the idea is the same as these pictures:
+each point is one setting of all the weights and biases, its height is how
+badly the network fits the training data, and learning means walking
+downhill.
+
+\subsection*{Gradient descent, for any function \(C(v)\)}
+
+Set the neural network aside and suppose we want to minimise any function
+\(C(v_1,\dots,v_m)\) of many variables. Calculus (setting derivatives to
+zero) is hopeless when there are millions or billions of variables.
+Instead, picture \(C\) as a valley with a ball rolling to the bottom, and
+choose a ``law of motion'' that always takes the ball downhill.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \foreach \r in {0.5,1.0,1.5,2.0,2.5}
+    \draw[black!25] (0,0) ellipse ({1.6*\r} and {0.8*\r});
+  \fill[inkblue] (0,0) circle (1.6pt) node[below right,font=\scriptsize] {minimum};
+  \draw[positive,thick,->] (3.4,1.6) -- (2.3,1.05);
+  \draw[positive,thick,->] (2.3,1.05) -- (1.45,0.55);
+  \draw[positive,thick,->] (1.45,0.55) -- (0.8,0.22);
+  \draw[positive,thick,->] (0.8,0.22) -- (0.32,0.06);
+  \fill[positive] (3.4,1.6) circle (2pt) node[above right,font=\scriptsize] {start};
+  \node[font=\scriptsize,align=left,anchor=west] at (4.3,0.2)
+    {each step: \(v\to v-\eta\nabla C\)\\(downhill, perpendicular\\to the contour lines)};
+\end{tikzpicture}
+\end{center}
+
+For two variables, a small move \(\Delta v=(\Delta v_1,\Delta v_2)^\top\)
+changes \(C\) by
+\[
+\Delta C\approx\frac{\partial C}{\partial v_1}\Delta v_1+\frac{\partial C}{\partial v_2}\Delta v_2 . \tag{7}
+\]
+Define the \textbf{gradient} as the vector of partial derivatives,
+\(\nabla C=\left(\frac{\partial C}{\partial v_1},\frac{\partial C}{\partial v_2}\right)^\top\) (8).
+Think of \(\nabla C\) as a single symbol meaning ``the gradient vector''.
+Then (7) becomes
+\[
+\Delta C\approx\nabla C\cdot\Delta v . \tag{9}
+\]
+Now choose the move
+\[
+\Delta v=-\eta\,\nabla C , \tag{10}
+\]
+where \(\eta\) is a small positive \textbf{learning rate}. Substituting gives
+\(\Delta C\approx-\eta\,\lVert\nabla C\rVert^2\le 0\), so \(C\) always
+decreases (within the accuracy of the approximation). Repeating the move
+gives the update rule
+\[
+v\;\to\;v'=v-\eta\,\nabla C . \tag{11}
+\]
+Everything carries over unchanged to \(m\) variables, with
+\(\nabla C=\left(\frac{\partial C}{\partial v_1},\dots,\frac{\partial C}{\partial v_m}\right)^\top\)
+and \(\Delta C\approx\nabla C\cdot\Delta v\) (12, 13).
+
+\begin{keybox}{Principle. Repeatedly compute the gradient and step the opposite way.}
+\begin{itemize}
+\item \textbf{Choosing \(\eta\):} too large and the approximation (9) breaks
+  down, so \(C\) might even increase; too small and progress is very slow.
+  In practice \(\eta\) is often varied during training.
+\item \textbf{Not real physics:} a real ball has momentum and can roll
+  across or briefly up a slope; this rule just says ``go down, right now''.
+\item \textbf{Optimal locally:} among all steps of a fixed small size
+  \(\lVert\Delta v\rVert=\epsilon\), the one that decreases \(C\) most is
+  \(\Delta v=-\eta\nabla C\) with \(\eta=\epsilon/\lVert\nabla C\rVert\).
+\item \textbf{Not guaranteed:} gradient descent can fail to find the global
+  minimum (covered in later chapters), but in practice it often works
+  extremely well.
+\end{itemize}
+\end{keybox}
+
+Variants that mimic a physical ball need second partial derivatives
+\(\partial^2C/\partial v_j\partial v_k\). With a million variables that is
+about a trillion of them (really about half a trillion, by symmetry), which
+is far too costly. So the book uses gradient descent and its variations.
+
+(The \emph{second} derivative measures \emph{curvature}: how fast the slope
+itself changes. Gradient descent uses only first derivatives, the slopes.)
+
+\subsection*{Gradient descent step by step}
+
+\textbf{Partial derivatives in plain words.} A partial derivative
+\(\partial C/\partial v_1\) answers one question: \emph{if I nudge only
+\(v_1\) and hold every other variable fixed, how fast does \(C\) change?}
+You compute it by treating the other variables as constants. The gradient
+\(\nabla C\) just collects one partial derivative per variable into a
+vector. It points in the direction of steepest \emph{increase}, so
+\(-\nabla C\) points steepest downhill.
+
+\subsection*{Worked example C. Partial derivatives of a simple bowl}
+
+Take \(C(v_1,v_2)=v_1^2+2v_2^2\). Its lowest point is clearly
+\((0,0)\), where \(C=0\).
+\begin{enumerate}
+\item Treat \(v_2\) as a constant and differentiate in \(v_1\):
+  \(\dfrac{\partial C}{\partial v_1}=2v_1\).
+\item Treat \(v_1\) as a constant and differentiate in \(v_2\):
+  \(\dfrac{\partial C}{\partial v_2}=4v_2\).
+\item So \(\nabla C=(2v_1,\;4v_2)^\top\). At the point \(v=(2,1)\):
+  \(\nabla C=(4,\,4)^\top\).
+\item \textbf{Check numerically.} Nudge \(v_1\) from 2 to 2.01:
+  \(C(2.01,1)-C(2,1)=6.0401-6=0.0401\), and \(0.0401/0.01\approx4.01\),
+  matching \(\partial C/\partial v_1=4\). This nudge-and-divide check is how
+  programmers test gradient code.
+\end{enumerate}
+
+\subsection*{Worked example D. Take gradient descent steps}
+
+Start at \(v=(2,1)\) with learning rate \(\eta=0.1\) and apply
+\(v\to v-\eta\nabla C\) repeatedly.
+
+\begin{center}
+\begin{tabular}{cccccc}
+\toprule
+step & \(v=(v_1,v_2)\) & \(C(v)\) & \(\nabla C=(2v_1,4v_2)\) & \(-\eta\nabla C\) & predicted \(\Delta C=-\eta\lVert\nabla C\rVert^2\)\\
+\midrule
+0 & \((2,\ 1)\)          & 6.000 & \((4,\ 4)\)         & \((-0.4,\ -0.4)\)   & \(-3.20\)\\
+1 & \((1.6,\ 0.6)\)      & 3.280 & \((3.2,\ 2.4)\)     & \((-0.32,\ -0.24)\) & \(-1.60\)\\
+2 & \((1.28,\ 0.36)\)    & 1.898 & \((2.56,\ 1.44)\)   & \((-0.256,\ -0.144)\) & \(-0.86\)\\
+3 & \((1.024,\ 0.216)\)  & 1.142 & \((2.048,\ 0.864)\) & \((-0.205,\ -0.086)\) & \(-0.49\)\\
+4 & \((0.819,\ 0.130)\)  & 0.705 & & &\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+\item The cost falls every step: \(6\to3.28\to1.90\to1.14\to0.70\).
+\item The actual drop in the first step is \(6-3.28=2.72\), a bit less than
+  the predicted \(3.20\). Equation (9) is only an approximation, and it gets
+  better as steps get smaller.
+\item Steps shrink automatically as we approach the minimum, because the
+  gradient gets smaller there, even though \(\eta\) stays fixed.
+\item \(v_2\) shrinks faster than \(v_1\) because the bowl is steeper in
+  the \(v_2\) direction (\(4v_2\) versus \(2v_1\)).
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=11cm,height=7cm,xmin=-0.6,xmax=2.6,ymin=-1.3,ymax=1.3,
+  axis lines=middle,xlabel={\(v_1\)},ylabel={\(v_2\)},axis equal image,
+  tick label style={font=\scriptsize},label style={font=\small}]
+  \foreach \c in {0.25,0.75,1.5,3.28,6} {
+    \addplot[black!25,domain=0:360,samples=80,variable=\t]
+      ({sqrt(\c)*cos(\t)},{sqrt(\c/2)*sin(\t)});
+  }
+  \addplot[positive,thick,mark=*,mark size=1.6pt] coordinates
+    {(2,1) (1.6,0.6) (1.28,0.36) (1.024,0.216) (0.8192,0.1296) (0.6554,0.0778) (0.5243,0.0467) (0.4194,0.0280)};
+  \node[font=\scriptsize,positive,anchor=south west] at (axis cs:2,1) {start};
+\end{axis}
+\end{tikzpicture}\\
+{\footnotesize Contour lines of \(C=v_1^2+2v_2^2\) (each ellipse is one
+cost level). Every step crosses the contours at right angles, heading
+downhill.}
+\end{center}
+
+\subsection*{Worked example E. Choosing the learning rate}
+
+Take the simplest bowl, \(C(v)=v^2\), with \(\partial C/\partial v=2v\),
+starting at \(v=1\). The update is \(v\to v-\eta\cdot2v=(1-2\eta)\,v\), so
+every step multiplies \(v\) by \(1-2\eta\).
+
+\begin{center}
+\begin{tabular}{lccl}
+\toprule
+\(\eta\) & factor \(1-2\eta\) & \(v\) over steps 0--4 & behaviour\\
+\midrule
+0.1 & \(0.8\)  & \(1,\ 0.8,\ 0.64,\ 0.51,\ 0.41\) & slow, steady\\
+0.5 & \(0\)    & \(1,\ 0,\ 0,\ 0,\ 0\)            & lands on the minimum at once (lucky)\\
+0.9 & \(-0.8\) & \(1,\ -0.8,\ 0.64,\ -0.51,\ 0.41\) & overshoots, zig-zags in\\
+1.1 & \(-1.2\) & \(1,\ -1.2,\ 1.44,\ -1.73,\ 2.07\) & overshoots more each time: diverges\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=10cm,height=5cm,xmin=0,xmax=6,ymin=-2.6,ymax=3.1,
+  axis lines=left,xlabel={step},ylabel={\(v\)},
+  legend style={font=\scriptsize,draw=none,at={(1.02,0.5)},anchor=west},
+  tick label style={font=\scriptsize},label style={font=\small}]
+  \addplot[black!25,forget plot] coordinates {(0,0) (6,0)};
+  \addplot[inkblue,thick,mark=*,mark size=1.3pt] coordinates {(0,1) (1,0.8) (2,0.64) (3,0.512) (4,0.41) (5,0.328) (6,0.262)};
+  \addlegendentry{\(\eta=0.1\)}
+  \addplot[inkblue!45,thick,mark=*,mark size=1.3pt] coordinates {(0,1) (1,-0.8) (2,0.64) (3,-0.512) (4,0.41) (5,-0.328) (6,0.262)};
+  \addlegendentry{\(\eta=0.9\)}
+  \addplot[positive,thick,mark=*,mark size=1.3pt] coordinates {(0,1) (1,-1.2) (2,1.44) (3,-1.728) (4,2.074) (5,-2.488) (6,2.986)};
+  \addlegendentry{\(\eta=1.1\)}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\begin{keybox}{The learning rate rule of thumb.}
+Too small: correct but slow. Too large: each step jumps past the minimum,
+and the cost can grow instead of shrink. In practice, try a value, watch the
+cost, and lower \(\eta\) if the cost goes up or jumps around.
+\end{keybox}
+
+\subsection*{Worked example F. One gradient step for a real neuron}
+
+This is the same idea applied to a sigmoid neuron \(a=\sigma(wx+b)\), with
+one training example \(x=1\), target \(y=1\), and cost
+\(C=\tfrac12(a-y)^2\). The partial derivatives come from the
+\emph{chain rule}: \(C\) depends on \(a\), which depends on \(z=wx+b\),
+which depends on \(w\) and \(b\). Multiply the three rates together:
+\[
+\frac{\partial C}{\partial w}=\underbrace{(a-y)}_{\partial C/\partial a}\cdot
+\underbrace{\sigma'(z)}_{\partial a/\partial z}\cdot\underbrace{x}_{\partial z/\partial w},
+\qquad
+\frac{\partial C}{\partial b}=(a-y)\cdot\sigma'(z)\cdot1,
+\qquad \sigma'(z)=\sigma(z)\big(1-\sigma(z)\big).
+\]
+Start from \(w=0.5\), \(b=0\), with \(\eta=1\).
+\begin{enumerate}
+\item Forward: \(z=0.5\), \(a=\sigma(0.5)=0.6225\),
+  \(C=\tfrac12(0.6225-1)^2=0.0713\).
+\item Rates: \(a-y=-0.3775\); \(\sigma'(0.5)=0.6225\times0.3775=0.2350\).
+\item Gradient: \(\partial C/\partial w=-0.3775\times0.2350\times1=-0.0887\),
+  and \(\partial C/\partial b=-0.0887\) as well (because \(x=1\)).
+\item Update: \(w\to0.5+0.0887=0.5887\), \(b\to0+0.0887=0.0887\). Both
+  derivatives were negative, so both parameters go \emph{up}, which raises
+  \(a\) towards the target 1.
+\item Check: now \(z=0.6774\), \(a=0.6632\), and \(C=0.0567\), down from
+  \(0.0713\). Repeating gives \(C=0.0462\) after the next step, and so on.
+\end{enumerate}
+In a full network, the algorithm that computes these chain-rule products
+for every weight efficiently is \emph{backpropagation}, the subject of
+Chapter~2.
+
+\subsection*{Gradient descent in a neural network}
+
+Replace the position \(v\) by the weights \(w_k\) and biases \(b_l\):
+\[
+w_k\to w_k'=w_k-\eta\frac{\partial C}{\partial w_k},\qquad
+b_l\to b_l'=b_l-\eta\frac{\partial C}{\partial b_l}. \tag{16, 17}
+\]
+
+\subsection*{Stochastic gradient descent (SGD)}
+
+The cost is an average over training examples,
+\(C=\frac1n\sum_x C_x\) with \(C_x=\frac{\lVert y(x)-a\rVert^2}{2}\), so
+its gradient is \(\nabla C=\frac1n\sum_x\nabla C_x\). Computing a gradient
+for each of the 60,000 inputs before every single step is slow.
+
+SGD instead picks a small random \textbf{mini-batch} of \(m\) inputs
+\(X_1,\dots,X_m\) and uses its average gradient as an estimate:
+\[
+\frac{\sum_{j=1}^m\nabla C_{X_j}}{m}\approx\frac{\sum_x\nabla C_x}{n}=\nabla C . \tag{18, 19}
+\]
+The updates become
+\[
+w_k\to w_k-\frac{\eta}{m}\sum_j\frac{\partial C_{X_j}}{\partial w_k},\qquad
+b_l\to b_l-\frac{\eta}{m}\sum_j\frac{\partial C_{X_j}}{\partial b_l}, \tag{20, 21}
+\]
+summing over the current mini-batch. Then pick the next mini-batch, and so
+on until every training input has been used once. That completes one
+\textbf{epoch}; then start a new epoch.
+
+\subsection*{Worked example G. One epoch of SGD by hand}
+
+To keep the arithmetic easy, take a model with a single parameter \(v\) and
+six training values \(t=(2,4,6,8,10,12)\). The cost for one example is
+\(C_t=\tfrac12(v-t)^2\), so its gradient is \(\partial C_t/\partial v=v-t\).
+The total cost \(C=\frac16\sum_t C_t\) is lowest at the average of the
+values, \(v=7\), so we know the answer to aim for.
+
+\textbf{Full-batch gradient descent} averages all six gradients for each
+step: \(\partial C/\partial v=v-7\). From \(v=0\) with \(\eta=0.5\), one
+step gives \(v=0-0.5(0-7)=3.5\). That step cost 6 gradient computations.
+
+\textbf{SGD with mini-batch size \(m=2\).} Shuffle the data and split it
+into three mini-batches, say \(\{2,4\}\), \(\{10,6\}\), \(\{12,8\}\).
+Each step uses only its batch's average gradient,
+\(v-(\text{batch mean})\):
+\begin{center}
+\begin{tabular}{cccccc}
+\toprule
+step & mini-batch & batch mean & \(v\) before & gradient \(v-\text{mean}\) & \(v\) after \(=v-0.5\times\text{gradient}\)\\
+\midrule
+1 & \(\{2,4\}\)   & 3  & 0     & \(-3\)    & 1.5\\
+2 & \(\{10,6\}\)  & 8  & 1.5   & \(-6.5\)  & 4.75\\
+3 & \(\{12,8\}\)  & 10 & 4.75  & \(-5.25\) & 7.375\\
+\bottomrule
+\end{tabular}
+\end{center}
+The three steps used 6 gradient computations in total, the same work as
+the single full-batch step, but they reached \(v=7.375\), close to 7, while
+full-batch GD only reached \(3.5\). Each mini-batch gradient was
+\emph{wrong} on its own (batch means 3, 8 and 10 instead of 7), yet
+pointed the right general way. Passing once through all six values is one
+\textbf{epoch}; the next epoch reshuffles and repeats.
+
+\subsection*{Worked example H. The arithmetic for MNIST}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+& full-batch GD & SGD, \(m=10\)\\
+\midrule
+examples used per step & 60,000 & 10\\
+steps per epoch & 1 & \(60{,}000/10=6{,}000\)\\
+steps in 30 epochs & 30 & 180,000\\
+\bottomrule
+\end{tabular}
+\end{center}
+For the same amount of computation, SGD takes 6,000 small, slightly noisy
+steps for every one careful full-batch step. Many rough steps beat one
+precise step.
+
+\subsection*{How noisy is a mini-batch estimate?}
+
+On a toy data set of 240 points with one sigmoid neuron, we repeatedly drew random mini-batches and measured how
+far each estimated gradient landed from the true one. The spread shrinks
+like \(1/\sqrt{m}\): four times the batch size halves the noise.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=8.6cm,height=5cm,xmode=log,log basis x=10,xmin=0.8,xmax=130,ymin=0,ymax=0.1,
+  yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2},scaled y ticks=false,
+  axis lines=left,xlabel={mini-batch size \(m\)},ylabel={spread of estimate},
+  xtick={1,2,5,10,20,50,100},xticklabels={1,2,5,10,20,50,100},
+  legend style={font=\scriptsize,draw=none,at={(0.98,0.6)},anchor=north east},
+  tick label style={font=\scriptsize},label style={font=\small}]
+  \addplot[positive,thick,mark=*,mark size=1.6pt] coordinates
+    {(1,0.0909) (2,0.0648) (5,0.0414) (10,0.0283) (20,0.0201) (50,0.0115) (100,0.0071)};
+  \addlegendentry{measured spread}
+  \addplot[inkblue,dashed,domain=1:120,samples=60] {0.09/sqrt(x)};
+  \addlegendentry{\(0.09/\sqrt{m}\)}
+  \addplot[black!45,densely dotted] coordinates {(0.8,0.0824) (130,0.0824)};
+  \node[font=\scriptsize,black!60,anchor=south east] at (axis cs:120,0.0830) {size of the true gradient};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+With \(m=1\) the noise is about as large as the gradient itself, so single
+steps often point the wrong way. By \(m=10\) the noise is about a third of
+the signal, and by \(m=100\) it is under a tenth.
+
+\subsection*{SGD versus full-batch GD on the same problem}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=10cm,height=5.4cm,xmin=0,xmax=8,ymin=0.05,ymax=0.21,
+  yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2},scaled y ticks=false,
+  axis lines=left,xlabel={epochs (passes through the 240 training points)},ylabel={cost \(C\)},
+  legend style={font=\scriptsize,draw=none,at={(0.98,0.98)},anchor=north east},
+  tick label style={font=\scriptsize},label style={font=\small}]
+  \addplot[inkblue,thick,mark=*,mark size=1.5pt] coordinates
+   {(0.000,0.2041) (1.000,0.1816) (2.000,0.1589) (3.000,0.1390) (4.000,0.1222) (5.000,0.1071) (6.000,0.0938) (7.000,0.0836) (8.000,0.0765)};
+  \addlegendentry{full-batch GD (1 step per epoch)}
+  \addplot[positive,thick] coordinates
+   {(0.000,0.2041) (0.125,0.1273) (0.250,0.0924) (0.375,0.0735) (0.500,0.0635) (0.625,0.0638) (0.750,0.0622) (0.875,0.0605) (1.000,0.0594) (1.125,0.0589) (1.250,0.0590) (1.375,0.0587) (1.500,0.0588) (1.625,0.0590) (1.750,0.0587) (1.875,0.0584) (2.000,0.0581) (2.250,0.0580) (2.500,0.0579) (2.750,0.0582) (3.000,0.0579) (3.250,0.0584) (3.500,0.0587) (3.625,0.0579) (4.000,0.0579) (4.500,0.0578) (5.000,0.0578) (5.500,0.0578) (6.000,0.0578) (6.500,0.0578) (7.000,0.0578) (7.500,0.0578) (8.000,0.0578)};
+  \addlegendentry{SGD, \(m=10\) (24 steps per epoch)}
+\end{axis}
+\end{tikzpicture}\\
+{\footnotesize Same data, same learning rate (\(\eta=3\)), same starting
+point. SGD is near its best cost within half an epoch; full-batch GD is
+still far from it after eight. SGD's curve wobbles slightly because each
+step uses a noisy estimate.}
+\end{center}
+
+\begin{keybox}{Trade-offs when choosing the mini-batch size \(m\).}
+\begin{itemize}
+\item \textbf{Small \(m\):} cheap, frequent steps, but noisy directions.
+  The noise can even help by jostling the parameters out of poor spots.
+\item \textbf{Large \(m\):} accurate directions, but each step costs more,
+  so fewer steps per epoch.
+\item Typical values are 10 to a few hundred. Shuffle the data every epoch
+  so the mini-batches differ each time.
+\end{itemize}
+\end{keybox}
+
+\begin{keybox}{SGD is like an opinion poll.}
+Sampling a mini-batch is much cheaper than using the full batch, just as a
+poll is cheaper than an election. With \(n=60{,}000\) and \(m=10\), the
+gradient estimate is \(6{,}000\) times faster. It is noisy, but we only need
+to move in roughly the right direction. SGD is the basis of most learning
+techniques in the book.
+\end{keybox}
+
+\textbf{Scaling conventions vary.} Some authors drop the \(\frac1n\) in the
+cost (summing rather than averaging), which helps when the training set
+size is not known in advance, for example when data arrives in real time.
+Some drop the \(\frac1m\) in the mini-batch updates. This is equivalent to
+rescaling \(\eta\), so it matters little conceptually, but watch for it when
+comparing papers.
+
+\textbf{Online learning.} A mini-batch of size 1 (update after every single
+input) is called \emph{online}, \emph{on-line}, or \emph{incremental}
+learning.
+
+\subsection*{Thinking in many dimensions}
+
+The cost is a surface in a space with as many dimensions as there are
+weights and biases. Nobody, not even professional mathematicians, can
+picture millions of dimensions. The trick is to use other representations,
+such as the \emph{algebraic} reasoning with \(\nabla C\cdot\Delta v\) used
+above, and to build up a library of such techniques over time.
+
+\subsection*{Exercises from the book}
+\begin{enumerate}
+\item Prove that \(\Delta v=-\eta\nabla C\) is the step of fixed size
+  \(\epsilon\) that minimises \(\nabla C\cdot\Delta v\). (Hint: the
+  Cauchy--Schwarz inequality.)
+\item What does gradient descent do when \(C\) is a function of just one
+  variable? Give a geometric interpretation.
+\item Name one advantage and one disadvantage of online learning compared to
+  SGD with a mini-batch size of, say, 20.
+\end{enumerate}
+
+\subsection*{Practice exercises, from basic to harder}
+Try each one with pencil and paper before checking the solutions document.
+They build on worked examples A to H.
+
+\begin{enumerate}
+\item \textbf{One image's cost.} A network with three outputs has target
+  \(y=(0,1,0)\) and output \(a=(0.2,\,0.7,\,0.1)\). Compute
+  \(C_x=\tfrac12\lVert y-a\rVert^2\).
+\item \textbf{Averaging.} A training set has two images, with costs
+  \(C_{x_1}=0.07\) and \(C_{x_2}=0.33\). What is the total cost \(C\)? What
+  would \(C\) be if you summed instead of averaged?
+\item \textbf{Partial derivatives.} For \(C(v_1,v_2)=3v_1^2+v_2^2\), find
+  \(\partial C/\partial v_1\), \(\partial C/\partial v_2\), and
+  \(\nabla C\) at the point \(v=(1,2)\).
+\item \textbf{One gradient step.} Continue exercise 3 with \(\eta=0.1\).
+  Compute the new point \(v'=v-\eta\nabla C\), and the cost before and after.
+\item \textbf{Prediction versus reality.} For the step in exercise 4,
+  compute the predicted change \(\Delta C\approx-\eta\lVert\nabla C\rVert^2\)
+  and compare it with the actual change. Why do they differ, and how could
+  you make them agree more closely?
+\item \textbf{Safe learning rates.} For \(C(v)=v^2\), the update multiplies
+  \(v\) by \(1-2\eta\) (worked example E). For which values of \(\eta>0\)
+  does gradient descent converge to 0? Which \(\eta\) is fastest?
+\item \textbf{Mini-batch arithmetic.} A training set has 50,000 images and
+  you use mini-batches of size 25. How many steps are in one epoch? How many
+  in 20 epochs? Roughly how much faster is one gradient estimate than a
+  full-batch gradient?
+\item \textbf{SGD by hand.} Using the model of worked example G, with
+  values \(t=(1,3,5,7)\), start at \(v=0\) with \(\eta=0.5\), and use
+  mini-batches \(\{1,3\}\) then \(\{7,5\}\). Find \(v\) after one epoch.
+  Compare with one full-batch step from \(v=0\). Where is the true minimum?
+\item \textbf{A gradient step for a neuron.} A sigmoid neuron has
+  \(w=0.5\), \(b=-0.5\) and sees one example \(x=2\) with target \(y=0\).
+  Using the chain rule from worked example F, compute
+  \(\partial C/\partial w\) and \(\partial C/\partial b\), take one step
+  with \(\eta=1\), and check that the cost goes down.
+\item \textbf{Challenge: when the bowl is lopsided.} For
+  \(C=v_1^2+2v_2^2\) (worked example D), each step multiplies \(v_1\) by
+  \(1-2\eta\) and \(v_2\) by \(1-4\eta\). Show this. Then explain what
+  happens with \(\eta=0.6\), and find the largest learning rate for which
+  gradient descent still converges. What does this suggest about the
+  steepest direction of a cost surface?
+\end{enumerate}
+
+
+\textbf{Solutions.} Step-by-step solutions to all 13 exercises (the
+book's three and these ten) are in the companion document
+\emph{Solutions: a digit classifier and gradient descent} (the PDF beside this one).
+
+
+\vfill
+{\footnotesize\color{black!60}
+\textbf{Note on the source text.} The pasted excerpt was an OCR copy that had
+dropped capital letters, several lower-case letters (such as \emph{x},
+\emph{w}, \emph{k}), every digit, and all equations and figures. These were
+restored from context and the original page, including the 784--\(n\)--10
+architecture, the MNIST sizes (60,000 training and 10,000 test images from
+250 writers), the activation thresholds 0.99 and 0.01, equations (6)--(21),
+and the 6,000\(\times\) speed-up example. The figures are redrawn, not
+copied from the book. Worked examples A--H, their graphs and the ten practice
+exercises are additions, not from the book.}
+
+\end{document}

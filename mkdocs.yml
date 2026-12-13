@@ -23,6 +23,7 @@ nav:
   - AI Foundations and Reading Guide: chapters/ai-foundations-and-reading-guide.md
   - Week 1 · Perceptrons: weeks/week-01.md
   - Week 2 · Backpropagation: weeks/week-02.md
+  - Week 3 · Tokenization and embeddings: weeks/week-03.md
   - Original reading path: legacy-curriculum.md
 - Labs & Assessments:
   - Notebook index: labs.md
@@ -34,10 +35,12 @@ nav:
     - Overview: experiments/index.md
     - Week 1 · Linear separability: experiments/week-01.md
     - Week 2 · Nonlinear baseline: experiments/week-02.md
+    - Week 3 · Vocabulary and compression: experiments/week-03.md
   - Assessments:
     - Competency rubric and checkpoints: assessments/index.md
     - Week 1 · Practice bank: assessments/week-01.md
     - Week 2 · Practice bank: assessments/week-02.md
+    - Week 3 · Practice bank: assessments/week-03.md
 - Research Library:
   - Roadmap: roadmap.md
   - Research map: research-map.md
