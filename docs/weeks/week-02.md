@@ -102,7 +102,7 @@ np.testing.assert_allclose(h.T @ dz, [[0.375], [-0.75]])
 
 Complete the required subset in the [Week 2 practice bank](../assessments/week-02.md). Save the unfamiliar input, the manual and numerical gradient checks, and an explanation of an error your check catches. Use the [evidence record](../assessments/index.md#record-your-evidence) to identify your independent contribution and one next gap.
 
-[Preview Week 3’s reading](../chapters/ai-foundations-and-reading-guide.md#week-03-reading) · [View the Week 5 checkpoint](../assessments/index.md#checkpoint-05)
+[Continue to Week 3](week-03.md) · [View the Week 5 checkpoint](../assessments/index.md#checkpoint-05)
 
 ## Investment research perspective
 
