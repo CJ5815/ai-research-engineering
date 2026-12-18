@@ -2,7 +2,7 @@
 
 Work through a 20-week course in mathematical foundations, LLM engineering, and evidence-grounded investment research. Each week combines assigned reading, derivations, a local notebook, an experiment, and an assessment.
 
-[Start Week 1](weeks/week-01.md) · [Week 2](weeks/week-02.md) · [Week 3](weeks/week-03.md) · [View the 20-week syllabus](curriculum.md)
+[Start Week 1](weeks/week-01.md) · [Week 2](weeks/week-02.md) · [Week 3](weeks/week-03.md) · [Week 4](weeks/week-04.md) · [View the 20-week syllabus](curriculum.md)
 
 <span id="four-pillars"></span>
 

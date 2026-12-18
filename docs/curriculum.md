@@ -26,7 +26,7 @@ Develop the numerical tools to train a small network and trace a causal decoder.
 | 1 · [Mathematical foundations and perceptrons](weeks/week-01.md) | Implement a NumPy perceptron and explain the AND–XOR comparison | [Week 1](chapters/ai-foundations-and-reading-guide.md#week-01-reading) | Ready |
 | 2 · [Neural networks and backpropagation](weeks/week-02.md) | Check manual gradients and compare a NumPy network with a linear baseline. Check CPU PyTorch parity if available. | [Week 2](chapters/ai-foundations-and-reading-guide.md#week-02-reading) | Ready |
 | 3 · [NLP, tokenization, and embeddings](weeks/week-03.md) | Train byte-level BPE, test round trips, and compare count and embedding representations | [Week 3](chapters/ai-foundations-and-reading-guide.md#week-03-reading) | Ready |
-| 4 · Attention from first principles | Hand-trace and implement scaled dot-product attention with masking checks | [Week 4](chapters/ai-foundations-and-reading-guide.md#week-04-reading) | Planned |
+| 4 · [Attention from first principles](weeks/week-04.md) | Hand-trace and implement scaled dot-product attention, derive the $\sqrt{d_k}$ scale, and test masks and causal invariance | [Week 4](chapters/ai-foundations-and-reading-guide.md#week-04-reading) | Ready |
 | 5 · Transformer architectures | Trace dimensions and verify causal invariance in a tiny decoder | [Week 5](chapters/ai-foundations-and-reading-guide.md#week-05-reading) | Planned |
 
 [Week 5 checkpoint evidence](assessments/index.md#checkpoint-05)

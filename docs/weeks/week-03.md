@@ -169,7 +169,7 @@ assert buggy[2, 0] == 1.0           # the repeated update was lost
 
 Complete the required subset in the [Week 3 practice bank](../assessments/week-03.md). Save your hand trace of a BPE merge sequence, the experiment table with one unexpected result, and the variation’s before-and-after numbers. Use the [evidence record](../assessments/index.md#record-your-evidence) to identify your independent contribution and one next gap.
 
-[Preview Week 4’s reading](../chapters/ai-foundations-and-reading-guide.md#week-04-reading) · [View the Week 5 checkpoint](../assessments/index.md#checkpoint-05)
+[Continue to Week 4](week-04.md) · [View the Week 5 checkpoint](../assessments/index.md#checkpoint-05)
 
 ## Investment research perspective
 
