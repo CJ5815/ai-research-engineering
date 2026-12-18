@@ -13,7 +13,7 @@ Start with the [Week 1 entry diagnostic and practice bank](week-01.md). Attempt 
 | 6 · Design and innovation | Defend a design under constraints and propose a test that could disconfirm its advantage. |
 | 7 · Teaching and thought leadership | Teach the method or publish a synthesis with reproducible evidence and justified claims. |
 
-The [Week 2 practice bank](week-02.md) checks the chain rule, array shapes, and independent gradient verification. The [Week 3 practice bank](week-03.md) checks smoothed counts, BPE traces, and what similarity measures can detect. Assess each competency separately at the checkpoints below.
+The [Week 2 practice bank](week-02.md) checks the chain rule, array shapes, and independent gradient verification. The [Week 3 practice bank](week-03.md) checks smoothed counts, BPE traces, and what similarity measures can detect. The [Week 4 practice bank](week-04.md) checks attention shapes, masking, the scale derivation, and causal invariance. Assess each competency separately at the checkpoints below.
 
 ## Checkpoint evidence
 

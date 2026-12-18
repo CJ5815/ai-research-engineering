@@ -1,6 +1,6 @@
 # AI Research & Engineering
 
-Start with the [20-week syllabus](docs/curriculum.md) and choose a ready lesson. Each week links to its assigned excerpts in the [AI Foundations and Reading Guide](docs/chapters/ai-foundations-and-reading-guide.md), a core notebook, an experiment, and an assessment. [Week 1](docs/weeks/week-01.md) covers perceptrons, [Week 2](docs/weeks/week-02.md) builds a small neural network, and [Week 3](docs/weeks/week-03.md) covers tokenization and text representations.
+Start with the [20-week syllabus](docs/curriculum.md) and choose a ready lesson. Each week links to its assigned excerpts in the [AI Foundations and Reading Guide](docs/chapters/ai-foundations-and-reading-guide.md), a core notebook, an experiment, and an assessment. [Week 1](docs/weeks/week-01.md) covers perceptrons, [Week 2](docs/weeks/week-02.md) builds a small neural network, [Week 3](docs/weeks/week-03.md) covers tokenization and text representations, and [Week 4](docs/weeks/week-04.md) derives and tests scaled dot-product attention.
 
 Use [GitHub Pages](https://cj5815.github.io/ai-research-engineering/) to read the course and VS Code with Jupyter to run the labs. Keep learning evidence in [PROGRESS.md](PROGRESS.md) or private Obsidian notes. The [competency rubric](docs/assessments/index.md) explains what to demonstrate at each checkpoint.
 

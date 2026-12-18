@@ -1,5 +1,7 @@
 # Scaled dot-product attention
 
+These are the original short lab notes. The full module, with derivations, masks, the score-scaling experiment, and an assessment, is the [Week 4 lesson](../weeks/week-04.md).
+
 [Download notebook](../downloads/week-04_attention_from_scratch.ipynb)
 
 ## Queries, keys and values

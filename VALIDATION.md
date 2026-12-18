@@ -30,3 +30,11 @@
 - **Experiment:** Deterministic run with Python 3.11.18, NumPy 2.4.6, and Matplotlib 3.11.2. The [experiment record](docs/experiments/week-03.md) gives the measured values. Every held-out sentence round-tripped at every merge count.
 - **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (14 tests, including 13 new tokenization tests).
 - **Answer key:** The M1–M3 hand calculations and the C1–C2 reference values were reproduced with `src/ai_research/tokenization.py`.
+
+## 2026-12-18 · Week 4 attention from first principles
+
+- **MkDocs:** Strict local build passed. All internal links and fragments resolved on the Week 4 lesson, experiment, assessment, and lab-notes pages, and on the syllabus, lab index, reading guide, home page, and Week 3 lesson.
+- **Notebook:** The rebuilt Week 4 notebook ran top to bottom in a fresh Jupyter kernel via `nbconvert --execute`, and its three-panel figure rendered. The optional PyTorch cell took its fallback path because PyTorch is not installed. Both download copies, `week-04_attention_from_scratch.ipynb` and the legacy `02_attention_from_scratch.ipynb`, match the source.
+- **Experiment:** Deterministic run with Python 3.11.18, NumPy 2.4.6, and Matplotlib 3.11.2. The [experiment record](docs/experiments/week-04.md) gives the measured values.
+- **Unit tests:** `python -m pytest -q -p no:cacheprovider` passed (23 tests, including 9 new attention tests). The original `test_attention.py` still passes against the rewritten module.
+- **Answer key:** The M1–M3 calculations and the C1 padding acceptance check were reproduced with `src/ai_research/attention.py`.
